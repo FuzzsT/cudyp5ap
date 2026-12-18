@@ -21,6 +21,9 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           ./scripts/feeds list -r > ../feeds-list.txt
+          for feed in feeds/*; do
+            if [ -d "$feed/.git" ]; then printf "%s " "$feed"; git -C "$feed" rev-parse HEAD; fi
+          done > ../feeds-revisions.txt
       - name: Configure standard P5
         working-directory: source
         run: |
@@ -40,7 +43,7 @@ jobs:
           for symbol in TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5 PACKAGE_nss-tools-dwmac PACKAGE_luci PACKAGE_luci-app-sqm PACKAGE_sqm-scripts-nss PACKAGE_luci-proto-qmi PACKAGE_luci-proto-mbim; do
             grep -Fx "CONFIG_${symbol}=y" .config
           done
-          ! grep -Fx 'CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y' .config
+          if grep -Fx 'CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y' .config; then exit 1; fi
           grep -Fx 'CONFIG_CCACHE=y' .config
           cp .config ../resolved.config
       - name: Restore download and compiler cache
@@ -51,9 +54,9 @@ jobs:
             source/.ccache
             source/staging_dir/host/ccache
             ~/.ccache
-          key: p5-nss-v3-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-list.txt') }}-${{ github.run_id }}
+          key: p5-nss-v3-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-revisions.txt') }}-${{ github.run_id }}
           restore-keys: |
-            p5-nss-v3-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-list.txt') }}-
+            p5-nss-v3-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-revisions.txt') }}-
       - name: Compile
         working-directory: source
         shell: bash
@@ -65,13 +68,21 @@ jobs:
           (( jobs >= 1 )) || jobs=1
           echo "CPU=$cpu RAM-limited jobs=$jobs"
           run_logged() {
-            local log="$1" pid rc=0
+            local log="$1" pid rc=0 last_size=0 idle=0 size
             shift
             "$@" > "$log" 2>&1 &
             pid=$!
             while kill -0 "$pid" 2>/dev/null; do
               sleep 60
               printf '\n[%s] %s: %s bytes\n' "$(date -u +%FT%TZ)" "$log" "$(wc -c < "$log")"
+              size=$(wc -c < "$log")
+              if [[ "$size" == "$last_size" ]]; then
+                idle=$((idle + 1))
+                if (( idle == 15 )); then echo "::warning::No log growth for 15 minutes; inspect CPU activity."; fi
+              else
+                idle=0
+              fi
+              last_size=$size
               tail -n 8 "$log"
               df -h .
               free -m
@@ -105,6 +116,7 @@ jobs:
           path: |
             resolved.config
             feeds-list.txt
+            feeds-revisions.txt
             download.log
             build.log
             images.txt
