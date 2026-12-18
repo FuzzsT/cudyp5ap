@@ -21,6 +21,7 @@ static class Checks {
         {"70a5f2fcefff009533c4cbd0d64f54bb9e39158376aaaa8a9cf95bcc50684a9b","Mod | Sysupgrade (local sample)"}
     };
     public static string Match(string hash, string layout) {
+        if(string.Equals(hash,Ram.Hash,StringComparison.OrdinalIgnoreCase))return "MayorBug RAM ELF | Tylko UART + TFTP | Nigdy nie zapisuj do NAND";
         string kind;
         if(!refs.TryGetValue(hash,out kind)) return "UNKNOWN SHA256 | Nie instaluj";
         string result = "REFERENCE HASH MATCH | "+kind;
@@ -68,7 +69,7 @@ static class Checks {
     }
 }
 
-class Dashboard : Form {
+partial class Dashboard : Form {
     const string Updates="https://github.com/FuzzsT/cudyp5ap/actions/workflows/windows-aio.yml";
     TextBox ip=new TextBox(), log=new TextBox();
     ComboBox layout=new ComboBox(), ethernet=new ComboBox();
@@ -111,7 +112,7 @@ class Dashboard : Form {
         }finally{busy=false;}
     }
     void Network(){
-        if(listener!=null){Print("Najpierw zatrzymaj monitor.");return;}
+        if(active!=null || listener!=null){Print("Najpierw zatrzymaj monitor.");return;}
         ethernet.Items.Clear();
         foreach(var nic in NetworkInterface.GetAllNetworkInterfaces()){
             if(nic.OperationalStatus!=OperationalStatus.Up) continue;
@@ -126,11 +127,12 @@ class Dashboard : Form {
         if(ethernet.Items.Count==0)Print("Brak aktywnego Ethernet IPv4. Analiza plikow pozostaje dostepna.");
     }
     void Stop(){
+        if(active!=null)active.Cancel();
         var c=listener; listener=null;
         if(c!=null){c.Close();Print("Monitor zatrzymany.");}
     }
     async void Listen(){
-        if(listener!=null)return;
+        if(active!=null || listener!=null)return;
         if(ethernet.SelectedIndex<0){Print("Wybierz Ethernet IPv4.");return;}
         UdpClient c=null;
         try{
@@ -153,7 +155,7 @@ class Dashboard : Form {
         }
     }
     public Dashboard(string[] args){
-        Text="Cudy P5 AIO 1.4.1 | Windows";
+        Text="Cudy P5 AIO 1.5.0 | Windows";
         Size=new Size(1040,790); MinimumSize=new Size(760,540);
         Font=new Font("Segoe UI",10);
         menu.Dock=DockStyle.Left;menu.Width=265;menu.Padding=new Padding(7);
@@ -168,7 +170,7 @@ class Dashboard : Form {
         layout.Width=224;layout.DropDownStyle=ComboBoxStyle.DropDownList;
         layout.Items.AddRange(new object[]{"?","Stock","Mod"});layout.SelectedIndex=0;menu.Controls.Add(layout);
         Add("Wybierz BIN, ITB lub UBI",delegate{
-            using(var d=new OpenFileDialog{Multiselect=true,Filter="Firmware|*.bin;*.itb;*.ubi|All|*.*"})
+            using(var d=new OpenFileDialog{Multiselect=true,Filter="Firmware|*.bin;*.itb;*.ubi;*.elf|All|*.*"})
                 if(d.ShowDialog()==DialogResult.OK)Scan(d.FileNames);
         });
         Add("Sprawdz folder EXE",delegate{
@@ -186,12 +188,20 @@ class Dashboard : Form {
         Add("Ustawienia zaawansowane",()=>Open("/cgi-bin/luci/admin/panel"));
         Add("DHCP",()=>Open("/cgi-bin/luci/admin/services/dhcp/config/general"));
         Add("Diagnostyka Cudy",()=>Open("/cgi-bin/luci/admin/tools"));
-        Add("OpenWrt | Backup i aktualizacja",()=>Open("/cgi-bin/luci/admin/system/flash"));
-        LabelFor("03   MONITOR TFTP");
+        Add("Cudy | Firmware",()=>Open("/cgi-bin/luci/admin/system/autoupgrade"));
+        Add("OpenWrt | Backup i aktualizacja",delegate{
+            if(MessageBox.Show("Czy router uruchomil juz OpenWrt? Dla firmware Cudy wybierz Nie.","Panel",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)Open("/cgi-bin/luci/admin/system/flash");
+            else Open("/cgi-bin/luci/admin/system/autoupgrade");
+        });
+        LabelFor("03   TFTP / UART");
         ethernet.Width=224;ethernet.DropDownStyle=ComboBoxStyle.DropDownList;menu.Controls.Add(ethernet);
         Add("Odswiez interfejsy",Network);
-        Add("Start nasluchu",Listen);
-        Add("Stop",delegate{Stop();ethernet.Enabled=true;});
+        Add("Monitor | tylko nasluch",Listen);
+        Add("Pobierz ELF | GitHub",()=>Process.Start(Ram.Release));
+        Add("TFTP RAM | Start",ServeRam);
+        Add("Instrukcja UART",()=>Process.Start("https://github.com/MayorBug/ubootP5webui/blob/main/INSTALL.md"));
+        Add("Panel Recovery 192.168.1.1",()=>Process.Start("http://192.168.1.1/"));
+        Add("Stop",delegate{Stop();if(active==null)ethernet.Enabled=true;});
         LabelFor("04   NARZEDZIA");
         Add("Zapisz raport",delegate{
             using(var d=new SaveFileDialog{FileName="P5-report.txt",Filter="Tekst|*.txt"})
