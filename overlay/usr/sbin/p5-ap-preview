@@ -1,0 +1,16 @@
+#!/bin/sh
+# Preview only: no configuration changes.
+set -eu
+[ "$(uci -q get network.lan)" = interface ] || { echo 'Missing LAN interface' >&2; exit 1; }
+[ "$(uci -q get dhcp.lan)" = dhcp ] || { echo 'Missing LAN DHCP section' >&2; exit 1; }
+printf '%s\n' '# AP preview: retain current LAN management address and bridge.'
+printf '# LAN device: %s\n' "$(uci -q get network.lan.device || echo unknown)"
+printf '# LAN address: %s\n' "$(uci -q get network.lan.ipaddr || echo unknown)"
+cat <<'EOF'
+uci set dhcp.lan.ignore=1
+uci set dhcp.lan.ra=disabled
+uci set dhcp.lan.dhcpv6=disabled
+uci set dhcp.lan.ndp=disabled
+# Review management IP, upstream subnet and port mapping before applying.
+# No commit or service restart is performed by this preview.
+EOF
