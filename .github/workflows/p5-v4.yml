@@ -33,10 +33,12 @@ jobs:
           set -eu
           cfg=builder/.github/ci/p5/p5.config
           sed -i '/^CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y$/d' "$cfg"
-          printf '\nCONFIG_PACKAGE_luci-app-sqm=y\nCONFIG_PACKAGE_luci-proto-qmi=y\nCONFIG_PACKAGE_luci-proto-mbim=y\n' >> "$cfg"
+          printf '\nCONFIG_PACKAGE_luci=y\nCONFIG_PACKAGE_luci-mod-system=y\nCONFIG_PACKAGE_luci-app-sqm=y\nCONFIG_PACKAGE_luci-proto-qmi=y\nCONFIG_PACKAGE_luci-proto-mbim=y\n' >> "$cfg"
           sh builder/.github/ci/p5/prepare.sh "$PWD/openwrt"
           grep -Fx CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_cudy_p5=y openwrt/.config
           if grep -Fx CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y openwrt/.config; then exit 1; fi
+          grep -Fx CONFIG_PACKAGE_luci=y openwrt/.config
+          grep -Fx CONFIG_PACKAGE_luci-mod-system=y openwrt/.config
           git -C openwrt/feeds/wwand rev-parse HEAD > wwand-revision.txt
       - name: Install AIO diagnostic overlay
         run: |
