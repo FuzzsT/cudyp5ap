@@ -1,0 +1,30 @@
+name: SDK intake
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/sdk-check.yml'
+permissions:
+  contents: read
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    env:
+      SDK_URL: ${{ vars.CUDY_SDK_URL }}
+      SDK_SHA256: ${{ vars.CUDY_SDK_SHA256 }}
+    steps:
+      - name: Verify source availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$SDK_URL" || ! "$SDK_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo '::error::Configure CUDY_SDK_URL and CUDY_SDK_SHA256 repository variables first.'
+            exit 1
+          fi
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 --output sdk.tar.gz "$SDK_URL"
+          printf '%s  sdk.tar.gz\n' "$SDK_SHA256" | sha256sum --check
+          tar -tzf sdk.tar.gz > sdk-inventory.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-inventory
+          path: sdk-inventory.txt
