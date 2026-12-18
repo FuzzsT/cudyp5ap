@@ -1,0 +1,17 @@
+#!/bin/sh
+# Local configuration backup; never exports credentials over the network.
+set -eu
+umask 077
+dir=/root/p5-aio-backups
+mkdir -p "$dir"
+chmod 700 "$dir"
+file=$(mktemp "$dir/config-XXXXXXXX")
+if ! tar -czf "$file" -C / etc/config; then
+  rm -f "$file"
+  exit 1
+fi
+if ! tar -tzf "$file" >/dev/null; then
+  rm -f "$file"
+  exit 1
+fi
+printf 'Configuration backup: %s\n' "$file"
