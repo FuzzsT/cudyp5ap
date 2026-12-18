@@ -1,0 +1,15 @@
+{
+  "admin/system/p5-aio-update": {
+    "title": "P5 AIO Firmware Update",
+    "order": 85,
+    "action": {
+      "type": "view",
+      "path": "system/flash"
+    },
+    "depends": {
+      "acl": [
+        "luci-mod-system-flash"
+      ]
+    }
+  }
+}
