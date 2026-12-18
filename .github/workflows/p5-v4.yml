@@ -10,6 +10,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          path: aio
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
           repository: MayorBug/openwrtP5nss
           ref: 1a6329b4ebb86e72c63fcda00831829531c8ed38
           path: builder
@@ -34,6 +38,12 @@ jobs:
           grep -Fx CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_cudy_p5=y openwrt/.config
           if grep -Fx CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y openwrt/.config; then exit 1; fi
           git -C openwrt/feeds/wwand rev-parse HEAD > wwand-revision.txt
+      - name: Install AIO diagnostic overlay
+        run: |
+          set -eu
+          sh -n aio/overlay/usr/sbin/p5-aio-status
+          install -D -m 0755 aio/overlay/usr/sbin/p5-aio-status openwrt/files/usr/sbin/p5-aio-status
+          test -x openwrt/files/usr/sbin/p5-aio-status
       - uses: actions/cache@v4
         with:
           path: openwrt/dl
