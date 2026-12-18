@@ -49,6 +49,8 @@ jobs:
           test -x openwrt/files/usr/sbin/p5-ap-preview
           sh -n aio/overlay/usr/sbin/p5-config-backup
           install -D -m 0755 aio/overlay/usr/sbin/p5-config-backup openwrt/files/usr/sbin/p5-config-backup
+          sh -n aio/overlay/usr/sbin/p5-config-restore
+          install -D -m 0755 aio/overlay/usr/sbin/p5-config-restore openwrt/files/usr/sbin/p5-config-restore
       - uses: actions/cache@v4
         with:
           path: openwrt/dl
