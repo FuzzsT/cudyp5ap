@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+umask 077
+[ "$#" -eq 2 ] && [ "$1" = "--confirm" ] || { echo "Usage: p5-config-restore --confirm config-ID" >&2; exit 1; }
+case "$2" in config-????????) ;; *) exit 1;; esac
+case "$2" in *[!a-zA-Z0-9-]*) exit 1;; esac
+file="/root/p5-aio-backups/$2"
+[ -f "$file" ] && [ ! -L "$file" ] || exit 1
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+tar -tzf "$file" > "$stage/list"
+awk '$0 !~ /^etc\/config(\/|$)/ || $0 ~ /(^|\/)\.\.(\/|$)/ {bad=1} END {exit bad}' "$stage/list"
+tar -xzf "$file" -C "$stage"
+[ -f "$stage/etc/config/network" ] && [ -f "$stage/etc/config/dhcp" ] || exit 1
+[ -z "$(find "$stage/etc/config" ! -type f ! -type d -print)" ] || exit 1
+p5-config-backup
+cp -p "$stage"/etc/config/* /etc/config/
+echo 'Configuration restored. Review settings before rebooting; services were not restarted.'
