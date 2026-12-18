@@ -1,0 +1,29 @@
+name: Windows AIO
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'update/**'
+      - '.github/workflows/windows-aio.yml'
+  pull_request:
+    paths:
+      - 'update/**'
+      - '.github/workflows/windows-aio.yml'
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test and compile Windows Forms x64 and x86
+        shell: pwsh
+        run: ./update/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-AIO-v1.4.1-Windows
+          path: update/dist/
+          if-no-files-found: error

@@ -1,0 +1,212 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.NetworkInformation;
+using System.Security.Cryptography;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Threading;
+using System.Windows.Forms;
+
+static class Checks {
+    static readonly Dictionary<string,string> refs = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
+        {"7728ce76f15d60d2122008429fa442718538a3e28ac5665a73675d5dad882318","Stock | Initramfs RAM"},
+        {"84a5f174c45b1b000a0eff05f1e70a55fac6da69951362a13773a433d46e7c92","Mod | Initramfs RAM"},
+        {"e6dedabfaf1b664c804b62c039c7bf22d7b8fee78c02951c2286e3270785d41a","Stock | Factory UBI"},
+        {"d32546b07c8576b1c48c14b217ee25a81938f9a7ebcc13b7b8fd894031fef338","Mod | Factory UBI"},
+        {"8f1d9861ff93befe9c33d90d02af3abcdceef06478f173df519aad223d50c022","Stock | Sysupgrade"},
+        {"70a5f2fcefff009533c4cbd0d64f54bb9e39158376aaaa8a9cf95bcc50684a9b","Mod | Sysupgrade (local sample)"}
+    };
+    public static string Match(string hash, string layout) {
+        string kind;
+        if(!refs.TryGetValue(hash,out kind)) return "UNKNOWN SHA256 | Nie instaluj";
+        string result = "REFERENCE HASH MATCH | "+kind;
+        if(layout=="?") result+=" | NAND niepotwierdzony";
+        else if(!kind.StartsWith(layout+" |")) result+=" | BLOCK: NAND mismatch";
+        else result+=" | Zgodny z wybranym profilem";
+        return result+"\r\nFabryczny panel Cudy: nie instaluj tego obrazu.";
+    }
+    public static string Inspect(string path,string layout) {
+        using(var f=File.OpenRead(path))
+        using(var sha=SHA256.Create())
+        using(var md=MD5.Create()){
+            if(f.Length<1 || f.Length>134217728) throw new IOException("Limit 1 B - 128 MiB");
+            byte[] buf=new byte[65536];
+            uint crc=0xffffffff;
+            int n;
+            while((n=f.Read(buf,0,buf.Length))>0){
+                sha.TransformBlock(buf,0,n,buf,0);
+                md.TransformBlock(buf,0,n,buf,0);
+                for(int i=0;i<n;i++){
+                    crc ^= buf[i];
+                    for(int j=0;j<8;j++) crc=(crc&1)==0 ? crc>>1 : (crc>>1)^0xedb88320u;
+                }
+            }
+            sha.TransformFinalBlock(buf,0,0);
+            md.TransformFinalBlock(buf,0,0);
+            string h=BitConverter.ToString(sha.Hash).Replace("-","");
+            return path+" ("+f.Length+" B)\r\nSHA256 "+h+"\r\nMD5 "+BitConverter.ToString(md.Hash).Replace("-","")+
+                "\r\nCRC32 "+(~crc).ToString("X8")+"\r\n"+Match(h,layout);
+        }
+    }
+    public static string Request(byte[] p) {
+        if(p.Length<10 || p.Length>512 || p[0]!=0 || p[1]!=1 || p[p.Length-1]!=0) return null;
+        string[] fields=Encoding.ASCII.GetString(p,2,p.Length-2).Split('\0');
+        if(fields.Length%2!=1 || fields.Length<3 || !fields[1].Equals("octet",StringComparison.OrdinalIgnoreCase)) return null;
+        for(int i=0;i<fields.Length-1;i++) if(fields[i].Length==0) return null;
+        for(int i=2;i<p.Length;i++) if(p[i]!=0 && (p[i]<32 || p[i]>126)) return null;
+        return fields[0];
+    }
+    public static bool Private(string input) {
+        IPAddress ip;
+        if(!IPAddress.TryParse(input,out ip) || ip.ToString()!=input) return false;
+        byte[] b=ip.GetAddressBytes();
+        return b.Length==4 && (b[0]==10 || (b[0]==172 && b[1]>=16 && b[1]<=31) || (b[0]==192 && b[1]==168));
+    }
+}
+
+class Dashboard : Form {
+    const string Updates="https://github.com/FuzzsT/cudyp5ap/actions/workflows/windows-aio.yml";
+    TextBox ip=new TextBox(), log=new TextBox();
+    ComboBox layout=new ComboBox(), ethernet=new ComboBox();
+    FlowLayoutPanel menu=new FlowLayoutPanel();
+    UdpClient listener;
+    bool busy;
+    [STAThread] static void Main(string[] args) {
+        Application.EnableVisualStyles();
+        if(args.Length==1 && args[0].Equals("/update",StringComparison.OrdinalIgnoreCase)){
+            Process.Start(Updates);
+            return;
+        }
+        Application.Run(new Dashboard(args));
+    }
+    void Print(string s){ log.AppendText(s+"\r\n\r\n"); }
+    void Add(string title,Action action) {
+        Button b=new Button{Text=title,Width=224,Height=33,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(34,54,76),ForeColor=Color.White};
+        b.Click+=delegate { try{action();}catch(Exception e){Print(e.Message);} };
+        menu.Controls.Add(b);
+    }
+    void LabelFor(string s){
+        menu.Controls.Add(new Label{Text=s,AutoSize=true,ForeColor=Color.LightSkyBlue,Margin=new Padding(3,10,3,3)});
+    }
+    void Open(string path){
+        if(!Checks.Private(ip.Text.Trim())){Print("Podaj prywatny adres IPv4.");return;}
+        Process.Start("http://"+ip.Text.Trim()+path);
+    }
+    async void Scan(string[] paths) {
+        if(busy){Print("Poczekaj na zakonczenie analizy.");return;}
+        busy=true;
+        string profile=layout.Text;
+        try{
+            foreach(string path in paths){
+                if(IsDisposed) return;
+                try{
+                    string result=await System.Threading.Tasks.Task.Run(()=>Checks.Inspect(path,profile));
+                    if(!IsDisposed) Print("Profil "+profile+" | "+result);
+                }catch(Exception e){if(!IsDisposed)Print(e.Message);}
+            }
+        }finally{busy=false;}
+    }
+    void Network(){
+        if(listener!=null){Print("Najpierw zatrzymaj monitor.");return;}
+        ethernet.Items.Clear();
+        foreach(var nic in NetworkInterface.GetAllNetworkInterfaces()){
+            if(nic.OperationalStatus!=OperationalStatus.Up) continue;
+            foreach(var addr in nic.GetIPProperties().UnicastAddresses){
+                if(addr.Address.AddressFamily!=AddressFamily.InterNetwork)continue;
+                Print(nic.Name+" | "+addr.Address);
+                if(nic.NetworkInterfaceType==NetworkInterfaceType.Ethernet)
+                    ethernet.Items.Add(addr.Address+" | "+nic.Name);
+            }
+        }
+        if(ethernet.Items.Count==1)ethernet.SelectedIndex=0;
+        if(ethernet.Items.Count==0)Print("Brak aktywnego Ethernet IPv4. Analiza plikow pozostaje dostepna.");
+    }
+    void Stop(){
+        var c=listener; listener=null;
+        if(c!=null){c.Close();Print("Monitor zatrzymany.");}
+    }
+    async void Listen(){
+        if(listener!=null)return;
+        if(ethernet.SelectedIndex<0){Print("Wybierz Ethernet IPv4.");return;}
+        UdpClient c=null;
+        try{
+            var addr=IPAddress.Parse(ethernet.Text.Split(' ')[0]);
+            c=new UdpClient(new IPEndPoint(addr,69));
+            listener=c;
+            ethernet.Enabled=false;
+            Print("Nasluch UDP "+addr+":69 | bez wysylania firmware");
+            while(listener==c){
+                var packet=await c.ReceiveAsync();
+                if(listener!=c)break;
+                string file=Checks.Request(packet.Buffer);
+                if(file!=null)Print(DateTime.Now.ToString("HH:mm:ss")+" RRQ "+packet.RemoteEndPoint+" | "+file);
+            }
+        }catch(Exception e){if(!IsDisposed && (listener==c || c==null))Print(e.Message);}
+        finally{
+            if(c!=null)c.Close();
+            if(listener==c)listener=null;
+            if(!IsDisposed && listener==null)ethernet.Enabled=true;
+        }
+    }
+    public Dashboard(string[] args){
+        Text="Cudy P5 AIO 1.4.1 | Windows";
+        Size=new Size(1040,790); MinimumSize=new Size(760,540);
+        Font=new Font("Segoe UI",10);
+        menu.Dock=DockStyle.Left;menu.Width=265;menu.Padding=new Padding(7);
+        menu.BackColor=Color.FromArgb(15,28,44);menu.FlowDirection=FlowDirection.TopDown;
+        menu.WrapContents=false;menu.AutoScroll=true;
+        log.Dock=DockStyle.Fill;log.Multiline=true;log.ReadOnly=true;
+        log.ScrollBars=ScrollBars.Vertical;log.MaxLength=2000000;
+        log.Font=new Font("Consolas",10);log.BackColor=Color.FromArgb(9,18,30);
+        log.ForeColor=Color.FromArgb(154,239,210);
+        Controls.Add(log);Controls.Add(menu);
+        LabelFor("01   PROFIL NAND");
+        layout.Width=224;layout.DropDownStyle=ComboBoxStyle.DropDownList;
+        layout.Items.AddRange(new object[]{"?","Stock","Mod"});layout.SelectedIndex=0;menu.Controls.Add(layout);
+        Add("Wybierz BIN, ITB lub UBI",delegate{
+            using(var d=new OpenFileDialog{Multiselect=true,Filter="Firmware|*.bin;*.itb;*.ubi|All|*.*"})
+                if(d.ShowDialog()==DialogResult.OK)Scan(d.FileNames);
+        });
+        Add("Sprawdz folder EXE",delegate{
+            var files=new List<string>();
+            foreach(string path in Directory.GetFiles(Application.StartupPath)){
+                string ext=Path.GetExtension(path).ToLowerInvariant();
+                if(ext==".bin" || ext==".ubi" || ext==".itb")files.Add(path);
+            }
+            if(files.Count==0) Print("Brak obrazow obok EXE.");
+            else Scan(files.ToArray());
+        });
+        LabelFor("02   PANEL ROUTERA");
+        ip.Text="192.168.10.1";ip.Width=224;menu.Controls.Add(ip);
+        Add("Panel Cudy",()=>Open("/cgi-bin/luci/"));
+        Add("Ustawienia zaawansowane",()=>Open("/cgi-bin/luci/admin/panel"));
+        Add("DHCP",()=>Open("/cgi-bin/luci/admin/services/dhcp/config/general"));
+        Add("Diagnostyka Cudy",()=>Open("/cgi-bin/luci/admin/tools"));
+        Add("OpenWrt | Backup i aktualizacja",()=>Open("/cgi-bin/luci/admin/system/flash"));
+        LabelFor("03   MONITOR TFTP");
+        ethernet.Width=224;ethernet.DropDownStyle=ComboBoxStyle.DropDownList;menu.Controls.Add(ethernet);
+        Add("Odswiez interfejsy",Network);
+        Add("Start nasluchu",Listen);
+        Add("Stop",delegate{Stop();ethernet.Enabled=true;});
+        LabelFor("04   NARZEDZIA");
+        Add("Zapisz raport",delegate{
+            using(var d=new SaveFileDialog{FileName="P5-report.txt",Filter="Tekst|*.txt"})
+                if(d.ShowDialog()==DialogResult.OK)File.WriteAllText(d.FileName,log.Text);
+        });
+        Add("Aktualizacje | GitHub",()=>Process.Start(Updates));
+        Add("Wyczysc raport",()=>log.Clear());
+        log.AllowDrop=true;
+        log.DragEnter+=(s,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;};
+        log.DragDrop+=(s,e)=>Scan((string[])e.Data.GetData(DataFormats.FileDrop));
+        FormClosing+=delegate{Stop();};
+        Shown+=delegate{
+            Print("Przeciagnij obrazy tutaj. ? = nieznany uklad NAND.\r\nZgodnosc SHA256 nie potwierdza zgodnosci z routerem.");
+            try{Network();}catch(Exception e){Print(e.Message);}
+            if(args.Length>0)Scan(args);
+        };
+    }
+}
