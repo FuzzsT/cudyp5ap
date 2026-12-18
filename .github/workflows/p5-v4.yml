@@ -44,6 +44,9 @@ jobs:
           sh -n aio/overlay/usr/sbin/p5-aio-status
           install -D -m 0755 aio/overlay/usr/sbin/p5-aio-status openwrt/files/usr/sbin/p5-aio-status
           test -x openwrt/files/usr/sbin/p5-aio-status
+          sh -n aio/overlay/usr/sbin/p5-ap-preview
+          install -D -m 0755 aio/overlay/usr/sbin/p5-ap-preview openwrt/files/usr/sbin/p5-ap-preview
+          test -x openwrt/files/usr/sbin/p5-ap-preview
       - uses: actions/cache@v4
         with:
           path: openwrt/dl
