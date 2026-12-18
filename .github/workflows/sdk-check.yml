@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 45
     env:
       SDK_URL: ${{ vars.CUDY_SDK_URL }}
-      SDK_SHA256: ${{ vars.CUDY_SDK_SHA256 }}
+      SDK_SHA256: ${{ vars.CUDY_SDK_SHA256 || '300fd470f2537788b4327c50bd3938891d886fa1c615cf586c4b18efe97d35ee' }}
     steps:
       - name: Install downloader
         run: python3 -m pip install 'gdown==5.2.0'
@@ -40,6 +40,22 @@ jobs:
             echo '::warning::No independently pinned SHA256; inventory only, not a trusted build.'
           fi
           tar -tzf sdk.tar.gz > sdk-inventory.txt
+      - name: Inspect R21 build sources
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          tar -xOzf sdk.tar.gz openwrt/Readme.txt > report/vendor-readme.txt
+          tar -xOzf sdk.tar.gz openwrt/18.06/package/feeds/luci/gui/luci-gui-R21/Makefile > report/r21-makefile.txt
+          grep -Ei '(^|/)([^/]*r21[^/]*|[^/]*defconfig[^/]*|feeds.conf[^/]*|build.sh)
+        with:
+          name: sdk-inventory
+          path: |
+            sdk-inventory.txt
+            SHA256SUMS
+            report/
+ sdk-inventory.txt > report/build-candidates.txt || true
+          head -100 report/build-candidates.txt
+          head -100 report/vendor-readme.txt
       - uses: actions/upload-artifact@v4
         with:
           name: sdk-inventory
