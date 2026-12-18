@@ -1,0 +1,81 @@
+name: Cudy P5 NSS experimental build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/nss-build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib gettext git libncurses-dev libssl-dev python3-setuptools rsync unzip zlib1g-dev file wget zstd
+      - name: Fetch pinned upstream
+        run: |
+          git clone --no-checkout https://github.com/kuncy7/openwrt-nss-edma.git source
+          cd source
+          git checkout --detach e9d530f57999d9f0dd940f5efd25dd9f4db3f54c
+          grep -q '^define Device/cudy_p5$' target/linux/qualcommax/image/ipq50xx.mk
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          ./scripts/feeds list -r > ../feeds-list.txt
+      - name: Configure standard P5
+        working-directory: source
+        run: |
+          cat > .config <<'EOF'
+          CONFIG_TARGET_qualcommax=y
+          CONFIG_TARGET_qualcommax_ipq50xx=y
+          CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5=y
+          CONFIG_PACKAGE_nss-tools-dwmac=y
+          CONFIG_PACKAGE_luci=y
+          CONFIG_PACKAGE_luci-app-sqm=y
+          CONFIG_PACKAGE_sqm-scripts-nss=y
+          CONFIG_PACKAGE_luci-proto-qmi=y
+          CONFIG_PACKAGE_luci-proto-mbim=y
+          EOF
+          make defconfig
+          for symbol in TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5 PACKAGE_nss-tools-dwmac PACKAGE_luci PACKAGE_luci-app-sqm PACKAGE_sqm-scripts-nss PACKAGE_luci-proto-qmi PACKAGE_luci-proto-mbim; do
+            grep -Fx "CONFIG_${symbol}=y" .config
+          done
+          ! grep -Fx 'CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y' .config
+          cp .config ../resolved.config
+      - name: Compile
+        working-directory: source
+        shell: bash
+        run: |
+          set -o pipefail
+          make download -j4 2>&1 | tee ../download.log
+          make -j2 V=s 2>&1 | tee ../build.log
+      - name: Verify image presence and size
+        working-directory: source
+        run: |
+          set -eu
+          find bin/targets/qualcommax/ipq50xx -name '*cudy_p5-squashfs-sysupgrade.bin' -print > ../images.txt
+          test -s ../images.txt
+          while IFS= read -r image; do
+            test "$(stat -c %s "$image")" -le 37748736
+            sha256sum "$image"
+          done < ../images.txt > ../image-sha256.txt
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nss-build-diagnostics
+          path: |
+            resolved.config
+            feeds-list.txt
+            download.log
+            build.log
+            images.txt
+            image-sha256.txt
+      - name: Upload experimental images
+        uses: actions/upload-artifact@v4
+        with:
+          name: cudy-p5-nss-UNVALIDATED-DO-NOT-FLASH
+          path: source/bin/targets/qualcommax/ipq50xx/*cudy_p5-squashfs-sysupgrade.bin
+          if-no-files-found: error
