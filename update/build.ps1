@@ -3,7 +3,7 @@ Set-Location $PSScriptRoot
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 if (!(Test-Path $csc)) { throw 'Install .NET Framework 4.8 build tools' }
 New-Item -ItemType Directory -Force -Path dist | Out-Null
-$sources = @('Dashboard.cs','Ram.cs','StockRecovery.cs','Tftpd.cs','ApPlan.cs')
+$sources = @('Dashboard.cs','Ram.cs','StockRecovery.cs','Tftpd.cs','ApPlan.cs','Jounin.cs')
 foreach ($arch in 'x64','x86') {
     $flags = @('/nologo','/optimize+',"/platform:$arch",'/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.dll','/r:System.Core.dll','/r:System.IO.Compression.dll','/codepage:65001')
     & $csc @flags /target:exe /main:Tests "/out:Tests-$arch.exe" @sources Tests.cs

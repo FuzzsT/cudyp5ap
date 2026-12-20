@@ -68,7 +68,21 @@ class Tests {
             Check(Directory.GetDirectories(dir).Length==0 && Directory.GetFiles(dir).Length==1,"failed export leaves no folder");
         }finally{Directory.Delete(dir,true);}
     }
-    static void RealPackage(){
+    static void TestJounin(string zip,string folder){
+        int port;
+        using(var free=new UdpClient(new IPEndPoint(IPAddress.Loopback,0)))
+            port=((IPEndPoint)free.Client.LocalEndPoint).Port;
+        Console.WriteLine("Testing "+Path.GetFileName(zip)+" on loopback port "+port);
+        using(var server=Jounin.Start(zip,folder,IPAddress.Loopback,port)){
+            try{
+                Jounin.Verify(IPAddress.Loopback,port);
+                Check(!server.HasExited,"R21 read back through "+Path.GetFileName(zip)+" with exact length and SHA-256");
+            }finally{
+                if(!server.HasExited) {server.Kill(); server.WaitForExit(5000);}
+            }
+        }
+    }
+    static void RealPackage(string[] args){
         string dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
         try{
             byte[] data=StockRecovery.Download();
@@ -82,13 +96,18 @@ class Tests {
             data[data.Length-1]^=1;
             Reject<InvalidDataException>(()=>StockRecovery.Export(data,dir),"one-byte change rejected");
             Check(Directory.GetDirectories(dir).Length==2,"no partial output");
+            for(int i=1;i<args.Length;i++) TestJounin(args[i],folder);
         }finally{Directory.Delete(dir,true);}
     }
     [STAThread] static void Main(string[] args){
-        if (args.Length==1 && args[0]=="--check-r21") { RealPackage(); return; }
+        if (args.Length>=1 && args[0]=="--check-r21") { RealPackage(args); return; }
+        string ini=Jounin.Profile(@"C:\P5\root",IPAddress.Loopback,15069);
+        Check(ini.Contains("Services=1\r\nSecurityLevel=3") && ini.Contains("LocalIP=127.0.0.1\r\nTftpPort=15069"),"read-only local profile");
+        Reject<IOException>(()=>Jounin.Profile(@"C:\P5\root",IPAddress.Any,69),"wildcard rejected");
+        Reject<IOException>(()=>Jounin.Verify(IPAddress.Parse("192.168.1.1"),69),"no TFTP client connection to router");
         Plans();
         Recovery();
-        using(var form=new Dashboard(new string[0])) Check(form.Text.Contains("1.6.0"),"construct Windows dashboard");
+        using(var form=new Dashboard(new string[0])) Check(form.Text.Contains("1.6.1"),"construct Windows dashboard");
         Transfer(512,true);
         Transfer(428652,false);
         Check(Ram.Crc(Encoding.ASCII.GetBytes("123456789"))=="CBF43926","RAM CRC");

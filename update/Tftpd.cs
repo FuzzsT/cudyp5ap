@@ -33,7 +33,7 @@ partial class Dashboard {
         if (taken) Print("UDP 69 zajety. Jesli dziala Tftpd64, nie uruchamiaj drugiego serwera ani monitora.");
         if (eligible == 1 && sameSubnet == 1 && !taken)
             Print("Adres Ethernet pasuje, port UDP 69 wolny w chwili testu. To nie potwierdza zgodnosci bootloadera.");
-        Print("Nie zmieniono ustawien karty ani zapory. Tftpd64: TFTP Server, DHCP Server wylaczony, interfejs 192.168.1.88. Sprawdz nazwe w logu RRQ.");
+        Print("Nie zmieniono ustawien karty ani zapory. Tftpd64: tylko TFTP Server, w Settings > TFTP ogranicz nasluch do 192.168.1.88. Lista Server interfaces nie ogranicza nasluchu. Sprawdz nazwe w logu RRQ.");
     }
 
     async void PrepareStock(bool online) {
@@ -72,7 +72,7 @@ partial class Dashboard {
             Print("Zapisano kopie R21 2.4.27. Niczego nie wyslano do routera.\r\n" + path +
                 "\r\n" + StockRecovery.BinSize + " B | SHA-256 " + StockRecovery.BinHash +
                 "\r\nSprawdzono zgodnosc z probka. Podpis ocenia urzadzenie. Przy Invalid signature przerwij.\r\n" +
-                "Tftpd64 > Current Directory: wybierz nowy folder przez przycisk Kopiuj folder TFTP. Uzyj tylko przy faktycznej potrzebie recovery.");
+                "Uzyj Start i test Tftpd | ZIP lub recznie ustaw Current Directory przez Kopiuj folder TFTP.");
         } catch (Exception e) {
             if (!IsDisposed) Print("Brak nowego pliku recovery. " + e.Message +
                 (online ? "\r\nJesli pobieranie nie dziala, wybierz oryginalny ZIP z dysku." : ""));

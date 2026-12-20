@@ -160,7 +160,7 @@ partial class Dashboard : Form {
         }
     }
     public Dashboard(string[] args){
-        Text="Cudy P5 AIO 1.6.0 | AP i Tftpd64";
+        Text="Cudy P5 AIO 1.6.1 | AP i Tftpd64";
         Size=new Size(1040,790); MinimumSize=new Size(760,540);
         Font=new Font("Segoe UI",10);
         menu.Dock=DockStyle.Left;menu.Width=265;menu.Padding=new Padding(7);
@@ -196,7 +196,8 @@ partial class Dashboard : Form {
         Add("Pobierz R21 > recovery.bin",()=>PrepareStock(true));
         Add("Kopiuj folder TFTP",CopyTftpFolder);
         Add("Test sieci dla Tftpd64",CheckTftpd);
-        Add("Strona Tftpd64 | P. Jounin",()=>Process.Start("https://pjo2.github.io/tftpd64/"));
+        Add("Pobierz Tftpd 4.74 | ZIP",()=>Process.Start(Jounin.Releases));
+        Add("Start i test Tftpd | ZIP",StartPortable);
         Add("Strona Cudy | P5 1.0",()=>Process.Start(StockRecovery.Vendor));
         LabelFor("04   ADRES I PANEL");
         ip.Text="192.168.10.1";ip.Width=224;menu.Controls.Add(ip);
@@ -216,7 +217,7 @@ partial class Dashboard : Form {
         Add("TFTP RAM | Start",ServeRam);
         Add("Instrukcja UART",()=>Process.Start("https://github.com/MayorBug/ubootP5webui/blob/main/INSTALL.md"));
         Add("Panel Recovery 192.168.1.1",()=>Process.Start("http://192.168.1.1/"));
-        Add("Stop",delegate{Stop();if(active==null)ethernet.Enabled=true;});
+        Add("Stop monitora lub RAM",delegate{Stop();if(active==null)ethernet.Enabled=true;});
         LabelFor("06   NARZEDZIA");
         Add("Zapisz raport",delegate{
             using(var d=new SaveFileDialog{FileName="P5-report.txt",Filter="Tekst|*.txt"})
@@ -228,7 +229,7 @@ partial class Dashboard : Form {
         log.DragEnter+=(s,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;};
         log.DragDrop+=(s,e)=>Scan((string[])e.Data.GetData(DataFormats.FileDrop));
         FormClosing+=delegate(object sender,FormClosingEventArgs e){
-            if(exporting && e.CloseReason == CloseReason.UserClosing){e.Cancel=true;Print("Poczekaj na zakonczenie zapisu R21.");return;}
+            if(exporting && e.CloseReason == CloseReason.UserClosing){e.Cancel=true;Print("Poczekaj na zakonczenie operacji TFTP lub zapisu R21.");return;}
             Stop();
         };
         Shown+=delegate{

@@ -24,13 +24,20 @@ jobs:
         run: ./update/build.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: Cudy-P5-AIO-v1.6.0-Windows
+          name: Cudy-P5-AIO-v1.6.1-Windows
           path: update/dist/
           if-no-files-found: error
-      - name: Check vendor R21 download and local export without publishing firmware
+      - name: Verify stock R21 with Tftpd64 and Tftpd32 portable on loopback
         if: github.event_name != 'pull_request'
         shell: pwsh
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
-          & .\update\Tests-x64.exe --check-r21
+          $archives = foreach ($bits in 64,32) {
+            $name = "tftpd$($bits)_portable_v4.74.zip"
+            $file = Join-Path $env:RUNNER_TEMP $name
+            Invoke-WebRequest "https://github.com/PJO2/tftpd64/releases/download/v4.74/$name" -OutFile $file -MaximumRetryCount 2
+            $file
+          }
+          # The harness pins both ZIP digests before loading the portable server.
+          & .\update\Tests-x64.exe --check-r21 @archives
           if ($LASTEXITCODE) { throw 'R21 download or export verification failed' }
