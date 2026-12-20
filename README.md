@@ -4,6 +4,8 @@ Experimental project targeting Cudy P5 EU V1.0. No hardware-validated flashable 
 
 ## P5 Recovery / OpenWrt AIO 1.11.1 — 20 Dec 2026
 
+[Download combined Windows + new Web Recovery + verified upstream OpenWrt reference kit](https://github.com/FuzzsT/cudyp5ap/actions/runs/50648383089/artifacts/17375146940) (GitHub Actions ZIP, 65.8 MB). Includes transport CRC32 and SHA-256 manifest. The custom overlay source build has its own workflow below.
+
 - [Windows AIO 1.11.1 x64/x86](https://github.com/FuzzsT/cudyp5ap/actions/runs/50648255864/artifacts/17375266697) – new stock recovery assistant with temporary LAN IP and full built-in TFTP loopback test. PJO2 Tftpd64/32 remain available.
 - [Fresh Web Recovery build](https://github.com/FuzzsT/cudyp5ap/actions/runs/50647233149/artifacts/17374676865) – upstream commit `f9eb1c0627936c8cf33da6e466560b80da407636`, RAM ELF and separate bootloader candidate, backend and browser tests.
 - [Pinned upstream OpenWrt reference kit](https://github.com/FuzzsT/cudyp5ap/actions/runs/50647838425/artifacts/17375495570) – dual-slot LuCI sysupgrade, initramfs and factory UBI. It does not contain our new LuCI overlay.
