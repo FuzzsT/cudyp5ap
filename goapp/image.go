@@ -39,6 +39,7 @@ type imageInfo struct {
 	SHA string
 	CRC string
 	Trusted bool
+	LocalOEM bool
 	Guide string
 	Inspection inspection
 }
@@ -126,6 +127,8 @@ func makeImage(b []byte, entries []catalogEntry)(*image,error) {
 	if bytes.HasPrefix(b,[]byte("UBI#")){info.Kind="Nieznany UBI"}
 	if bytes.HasPrefix(b,[]byte{0xd0,0x0d,0xfe,0xed}){info.Kind="Nieznany FIT / R21"}
 	if bytes.HasPrefix(b,[]byte{0x7f,'E','L','F'}){info.Kind="Nieznany ELF"}
+	info.LocalOEM=localOEMCandidate(info)
+	if info.LocalOEM {info.Guide="Poza katalogiem SHA-256. Jeśli to dokładnie fabryczny BIN, który już działał przez RESET/TFTP na tym P5, można udostępnić go bez zmian w trybie własnego recovery Cudy. Aplikacja nie potwierdza podpisu ani kompatybilności."}
 	return &image{info,b},nil
 }
 func entries()([]catalogEntry,error){
@@ -136,3 +139,26 @@ func entries()([]catalogEntry,error){
 }
 
 func tftpEligible(i *image)bool {return i!=nil&&i.info.Trusted&&((i.info.Kind=="stock"&&i.info.Name==stockName)||(i.info.Kind=="ram"&&i.info.Name==ramName))}
+
+const maxTFTPImage = 65535*512-1
+func localOEMCandidate(i imageInfo)bool {
+	if i.Trusted || i.Size<512<<10 || i.Size>maxTFTPImage || i.Inspection.OpenWrtControl!="" {return false}
+	switch i.Kind {
+	case "unknown":
+		return i.Inspection.Format=="Nieustalony"
+	case "Nieznany FIT / R21":
+		return i.Inspection.Format=="FDT/FIT (nagłówek)" && i.Inspection.FITSizeWithinFile
+	}
+	return false
+}
+type transferSelection struct{ Name string; Data []byte; Diagnostic bool }
+func selectTransfer(i *image,mode,sha string,attested bool)(transferSelection,error){
+	if mode=="diagnostic"{return transferSelection{Diagnostic:true},nil}
+	if i==nil{return transferSelection{},errors.New("Najpierw wybierz plik firmware lub użyj testu nasłuchu")}
+	if sha==""||sha!=i.info.SHA{return transferSelection{},errors.New("Plik zmienił się — sprawdź i wybierz go ponownie")}
+	if tftpEligible(i)&&mode==i.info.Kind{return transferSelection{Name:i.info.Name,Data:i.data},nil}
+	if mode=="stock-local"&&attested&&i.info.LocalOEM&&localOEMCandidate(i.info){
+		return transferSelection{Name:stockName,Data:i.data},nil
+	}
+	return transferSelection{},errors.New("TFTP z plikiem zablokowany: wybierz zweryfikowany R21/ELF lub potwierdź własny działający fabryczny BIN. Obrazy OpenWrt sysupgrade/UBI nie są do recovery po RESET.")
+}

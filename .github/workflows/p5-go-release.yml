@@ -13,7 +13,7 @@ on:
         type: string
       release_tag:
         description: Experimental release tag
-        default: 'p5-aio-go-v2.0.0-rc1.1'
+        default: 'p5-aio-go-v2.0.0-rc1.2'
         type: string
   workflow_call:
     inputs:
@@ -27,7 +27,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: p5-go-release-${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc1.1' }}
+  group: p5-go-release-${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc1.2' }}
   cancel-in-progress: false
 
 jobs:
@@ -98,7 +98,7 @@ jobs:
       - name: Make the release assets
         env:
           FIRMWARE_RUN: ${{ inputs.firmware_run || '50648001684' }}
-          RELEASE_TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc1.1' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc1.2' }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^p5-aio-go-v[0-9A-Za-z.-]+$ ]]
@@ -140,7 +140,7 @@ jobs:
           chmod +x kit/P5-Go-linux-x64
           npm install --prefix "$RUNNER_TEMP/p5-browser" --no-audit --no-fund playwright@1.61.1
           "$RUNNER_TEMP/p5-browser/node_modules/.bin/playwright" install --with-deps chromium
-          NODE_PATH="$RUNNER_TEMP/p5-browser/node_modules" node goapp/smoke.cjs kit --compare
+          NODE_PATH="$RUNNER_TEMP/p5-browser/node_modules" node goapp/smoke.cjs kit --compare --tftp
       - uses: actions/upload-artifact@v4
         with:
           name: Go-AIO-browser-verified
@@ -160,7 +160,7 @@ jobs:
       - name: Publish explicitly experimental GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc1.1' }}
+          TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc1.2' }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^p5-aio-go-v[0-9A-Za-z.-]+$ ]]
@@ -173,6 +173,7 @@ jobs:
           Eksperymentalna kompilacja Cudy P5 EU V1.0, cudy_p5, dwa sloty NAND.
           Zawiera OpenWrt NSS z LuCI (sysupgrade, initramfs i UBI), świeży Web Recovery z RAM i program Go Windows x64/x86 z TFTP, kontrolą SHA-256/CRC32 i planem AP.
           Aplikacja ma lokalny tryb porównywania dwóch obrazów wraz z raportem JSON (bez zmiany TFTP).
+          TFTP obsługuje także własny fabryczny BIN potwierdzony przez użytkownika, pod nazwą recovery.bin bez modyfikacji, oraz diagnostykę UDP 69 bez wysyłania firmware.
           Fabryczny R21 nie akceptuje custom recovery.bin przez RESET. recovery-LuCI-ONLY.bin używaj tylko w zgodnym LuCI. Web Recovery ELF uruchamiaj przez UART z RAM zgodnie z README-PL.txt.
           Sprzęt nie został przetestowany na tym egzemplarzu. Weryfikuj układ NAND, sumy, kopie i wynik sysupgrade -T. Nie wymuszaj flashowania.
           EOF

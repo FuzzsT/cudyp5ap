@@ -2,7 +2,7 @@
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cudy P5 Recovery</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--card:#182530;--line:#354754;--fg:#e8f0f3;--dim:#b3c2ca;--accent:#83d6be;--warn:#ffd28a}*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",sans-serif}main{max-width:980px;margin:auto;padding:28px 20px 50px}
+[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",sans-serif}main{max-width:980px;margin:auto;padding:28px 20px 50px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}h1{font-size:28px;margin:0}h2{font-size:19px;margin:0 0 12px}p{margin:8px 0;color:var(--dim)}.muted{color:var(--dim)}.warning{color:var(--warn)}
 section,details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:12px}summary{cursor:pointer;font-size:17px;font-weight:600}
 button,a.button,input,select{font:inherit;border:1px solid var(--line);border-radius:7px;padding:10px 12px;background:#243744;color:var(--fg)}button,a.button{cursor:pointer;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px}
@@ -13,9 +13,9 @@ progress{width:100%;height:13px;accent-color:var(--accent);margin-top:12px}code{
 @media(max-width:550px){main{padding:18px 12px}header{align-items:flex-start}h1{font-size:23px}section,details{padding:15px}.row>*{min-width:100%}}
 </style></head>
 <body><main>
-<header><div><h1>Cudy P5 Recovery AIO</h1><p>Go 2.0 RC1.1 · Ekran lokalny · P5 EU V1.0</p></div><button id="exit">Zakończ</button></header>
+<header><div><h1>Cudy P5 Recovery AIO</h1><p>Go 2.0 RC1.2 · Ekran lokalny · P5 EU V1.0</p></div><button id="exit">Zakończ</button></header>
 <section><h2>1. Wybierz firmware lub Web Recovery</h2>
-<p>Wybierz BIN, ZIP R21, ELF, ITB lub UBI z paczki. Plik pozostaje na tym komputerze.</p>
+<p>Wybierz BIN, ZIP R21, ELF, ITB lub UBI z paczki albo własny, wcześniej sprawdzony fabryczny BIN Cudy. Plik pozostaje na tym komputerze.</p>
 <input id="file" type="file" accept=".bin,.zip,.elf,.itb,.ubi,.mbn">
 <div class="row"><button id="select" class="primary">Sprawdź plik</button><a id="save" class="button disabled" href="prepare" download>Zapisz przygotowany plik</a></div>
 <pre id="info">Brak pliku. Z katalogu paczki wybierz obraz odpowiadający zastosowaniu.</pre>
@@ -30,8 +30,14 @@ progress{width:100%;height:13px;accent-color:var(--accent);margin-top:12px}code{
 <section><h2>2. Serwer TFTP i połączenie</h2>
 <p>Podłącz wyłącznie LAN routera bezpośrednio do komputera. Najpierw włącz P5 i wybierz aktywny Ethernet. Program może dodać tymczasowe 192.168.1.88/24 na 10 minut. Jeśli nie ma uprawnień, uruchom START-ADMIN.cmd.</p>
 <div class="row"><select id="nic" aria-label="Karta Ethernet"></select><button id="refresh">Odśwież karty</button></div>
-<label><input id="confirm" type="checkbox">Potwierdzam izolowany kabel i właściwy typ pliku. Mam kopię zapasową.</label>
-<div class="row" style="margin-top:12px"><button class="primary" id="start" disabled>Start TFTP</button><button id="stop" disabled>Zatrzymaj sesję</button></div>
+<div id="local-oem" hidden style="background:#26332c;border:1px solid #576d61;border-radius:8px;padding:12px;margin:12px 0">
+<strong>Własny sprawdzony obraz Cudy</strong>
+<p>Ten plik nie należy do katalogu SHA-256. Router otrzyma oryginalne bajty pod nazwą recovery.bin, a jego podpis pozostaje weryfikowany przez urządzenie. Nie używaj custom OpenWrt, bootloadera ani kopii NAND.</p>
+<label><input id="local-confirm" type="checkbox">Potwierdzam, że to dokładnie fabryczny BIN, który już działał przez RESET/TFTP na moim P5.</label>
+</div>
+<label><input id="confirm" type="checkbox">Potwierdzam bezpośredni, izolowany kabel LAN i mam kopię zapasową.</label>
+<p id="start-reason" role="status">Najpierw wybierz plik i kartę Ethernet.</p>
+<div class="row" style="margin-top:12px"><button class="primary" id="start" disabled>Start TFTP</button><button id="diagnostic-tftp" disabled>Test UDP 69 (bez pliku)</button><button id="stop" disabled>Zatrzymaj sesję</button></div>
 <progress id="progress" max="1" value="0"></progress>
 <div id="status">Oczekiwanie</div><div class="muted" id="bytes"></div><pre id="log">Historia sesji</pre><p id="error" role="status"></p>
 </section>
@@ -71,17 +77,37 @@ let selected=null, busy=false, state=null;
 function err(v){el('error').textContent=v?String(v):''}
 async function request(path,opts){const r=await fetch(path,opts);const body=await r.json();if(!r.ok||body.error)throw new Error(body.error||r.status);return body}
 function json(path,data){return request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})}
+function transferMode(){
+ if(!selected)return '';
+ if(selected.Trusted&&['stock','ram'].includes(selected.Kind))return selected.Kind;
+ if(selected.LocalOEM&&el('local-confirm').checked)return 'stock-local';
+ return '';
+}
+function blockedReason(){
+ if(!selected)return 'Wybierz plik albo uruchom test UDP 69 bez pliku.';
+ if(!transferMode()){
+   if(selected.LocalOEM)return 'Zaznacz potwierdzenie „Własny sprawdzony obraz Cudy”, jeśli to dokładnie działający fabryczny BIN.';
+   return 'Ten typ obrazu nie jest obsługiwany przez Start TFTP po RESET. OpenWrt sysupgrade/UBI używaj w zgodnym LuCI/Web Recovery; do RAM przez UART użyj ELF z paczki.';
+ }
+ if(!el('nic').value)return 'Wybierz aktywną kartę Ethernet. Włącz P5 i odśwież karty.';
+ if(!el('confirm').checked)return 'Zaznacz potwierdzenie izolowanego kabla LAN.';
+ return 'Gotowe do uruchomienia TFTP.';
+}
 function controls(){
  let run=!!(state&&state.Running);
  el('select').disabled=run||busy;el('file').disabled=run||busy;el('nic').disabled=run;el('refresh').disabled=run;el('confirm').disabled=run;
- el('start').disabled=run||busy||!selected||!selected.Trusted||!['stock','ram'].includes(selected.Kind)||!el('confirm').checked||!el('nic').value;
+ el('local-oem').hidden=!(selected&&selected.LocalOEM);el('local-confirm').disabled=run||busy;
+ el('start').disabled=run||busy||!transferMode()||!el('confirm').checked||!el('nic').value;
+ el('diagnostic-tftp').disabled=run||busy||!el('confirm').checked||!el('nic').value;
+ el('start-reason').textContent=run?'Sesja TFTP działa lub jest przygotowywana.':busy?'Przetwarzanie…':blockedReason();
+ el('start').textContent=transferMode()==='ram'?'Start TFTP RAM (UART)':transferMode()==='stock-local'?'Start TFTP własny BIN':transferMode()==='stock'?'Start TFTP fabryczny R21':'Start TFTP';
  el('candidate').disabled=run||busy||!selected;el('compare').disabled=run||busy||!selected||!el('candidate').files[0];el('report').classList.toggle('disabled',!selected||busy);
  el('stop').disabled=!run;el('save').classList.toggle('disabled',!selected||!selected.Trusted||busy);
 }
 function display(i){
- if(!i){return}selected=i;el('info').textContent=(i.Trusted?'ZWERYFIKOWANY':'NIEZWERYFIKOWANY')+' | '+i.Kind+'\n'+i.Size+' B  •  CRC32 '+i.CRC+'\nSHA-256 '+i.SHA+'\n'+i.Guide+(i.Name?'\nNazwa pliku: '+i.Name:'');
+ if(!i){return}if(!selected||selected.SHA!==i.SHA)el('local-confirm').checked=false;selected=i;el('info').textContent=(i.Trusted?'ZWERYFIKOWANY':'NIEZWERYFIKOWANY')+' | '+i.Kind+'\n'+i.Size+' B  •  CRC32 '+i.CRC+'\nSHA-256 '+i.SHA+'\n'+i.Guide+(i.Name?'\nNazwa pliku: '+i.Name:'');
  if(i.Inspection){el('info').textContent+='\nFormat: '+i.Inspection.Format+(i.Inspection.OpenWrtControl?' | '+i.Inspection.OpenWrtControl:'');}
- el('start').textContent=i.Kind==='ram'?'Start TFTP RAM (UART)':i.Kind==='stock'?'Start TFTP fabryczny R21':'Start TFTP';controls();
+ controls();
 }
 async function refresh(){try{const n=await request('nics');const old=el('nic').value;el('nic').replaceChildren();let empty=new Option('Wybierz kartę Ethernet','');el('nic').append(empty);for(const x of n)el('nic').append(new Option(x.Name+' | '+(x.Addresses||'brak IPv4'),x.Index));if(n.some(x=>String(x.Index)===old))el('nic').value=old;else if(n.length===1)el('nic').value=n[0].Index;controls()}catch(e){err(e.message)}}
 function displayComparison(c){
@@ -96,9 +122,14 @@ el('compare').onclick=async()=>{if(!selected||!el('candidate').files[0])return;b
 }catch(e){err(e.message)}finally{busy=false;controls()}};
 async function poll(){try{state=await request('status');if(state.Image)display(state.Image);else selected=null;displayComparison(state.Comparison);el('status').textContent=state.Status;el('progress').max=Math.max(1,state.Total);el('progress').value=state.Done;el('bytes').textContent=state.Done+' / '+state.Total+' B';el('log').textContent=(state.Log||[]).join('\n')||'Brak zdarzeń.';controls()}catch(e){err('Panel lokalny nie odpowiada: '+e.message)}}
 el('select').onclick=async()=>{let file=el('file').files[0];if(!file)return err('Wybierz plik.');busy=true;err('');controls();try{await json('clear',{});selected=null;el('info').textContent='Sprawdzam…';const i=await request('select',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});display(i);el('confirm').checked=false;await poll()}catch(e){selected=null;el('info').textContent='STOP: '+e.message;err(e.message)}finally{busy=false;controls()}};
-el('file').onchange=()=>{el('confirm').checked=false;if(el('file').files[0])el('select').click();controls()};
-el('confirm').onchange=controls;el('nic').onchange=controls;el('refresh').onclick=refresh;
-el('start').onclick=async()=>{err('');try{await json('start',{Index:Number(el('nic').value),Mode:selected.Kind,Confirmed:el('confirm').checked});await poll()}catch(e){err(e.message)}};
+el('file').onchange=()=>{el('confirm').checked=false;el('local-confirm').checked=false;if(el('file').files[0])el('select').click();controls()};
+el('local-confirm').onchange=controls;el('confirm').onchange=controls;el('nic').onchange=controls;el('refresh').onclick=refresh;
+async function startSession(mode){
+ err('');busy=true;controls();
+ try{await json('start',{Index:Number(el('nic').value),Mode:mode,SHA:selected?selected.SHA:'',Confirmed:el('confirm').checked,LocalConfirmed:el('local-confirm').checked});await poll()}catch(e){err(e.message)}finally{busy=false;controls()}
+}
+el('start').onclick=()=>startSession(transferMode());
+el('diagnostic-tftp').onclick=()=>startSession('diagnostic');
 el('stop').onclick=async()=>{if(confirm('Zakończyć nasłuch/transfer? Jeśli router rozpoczął zapis, pozostaw zasilanie.'))try{await json('stop',{});await poll()}catch(e){err(e.message)}};
 el('exit').onclick=async()=>{if(state&&state.Running&&!confirm('Zakończyć sesję? Nie odłączaj zasilania podczas zapisu.'))return;await json('exit',{});document.querySelector('main').textContent='Aplikacja zakończona.'};
 function numIP(val){let p=val.split('.');if(p.length!==4||p.some(x=>!(/^(0|[1-9]\d{0,2})$/.test(x))||Number(x)>255))throw Error('Nieprawidłowy IPv4 '+val);return p.reduce((n,x)=>n*256+Number(x),0)>>>0}

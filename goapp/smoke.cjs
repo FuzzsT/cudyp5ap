@@ -59,6 +59,25 @@ async function main() {
       await page.waitForFunction(()=>document.querySelector('#comparison').textContent.includes('identyczne bajtowo'));
       console.log('PASS browser: BIN comparison, JSON report, same-file result, unchanged TFTP selection');
     }
+    if(process.argv.includes('--tftp')){
+      await page.locator('#file').setInputFiles({name:'local-oem-fixture.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(1<<20,0x71)});
+      await page.waitForFunction(()=>document.querySelector('#info').textContent.includes('NIEZWERYFIKOWANY | unknown'));
+      await page.waitForFunction(()=>!document.querySelector('#local-oem').hidden);
+      assert.equal(await page.locator('#start').isDisabled(),true);
+      assert.match(await page.locator('#start-reason').textContent(),/Własny sprawdzony obraz Cudy/);
+      await page.waitForFunction(()=>document.querySelector('#nic').options.length>1);
+      const nic=await page.locator('#nic option').nth(1).getAttribute('value');
+      await page.locator('#nic').selectOption(nic);
+      await page.locator('#confirm').check();
+      assert.equal(await page.locator('#start').isDisabled(),true);
+      assert.equal(await page.locator('#diagnostic-tftp').isEnabled(),true);
+      await page.locator('#local-confirm').check();
+      assert.equal(await page.locator('#start').isEnabled(),true);
+      assert.match(await page.locator('#start').textContent(),/własny BIN/);
+      await page.locator('#local-confirm').uncheck();
+      assert.equal(await page.locator('#start').isDisabled(),true);
+      console.log('PASS browser: unlisted OEM BIN, explicit consent, disabled reason, diagnostic option');
+    }
     await page.locator('#file').setInputFiles(elf);
     await page.waitForFunction(()=>document.querySelector('#info').textContent.includes('ZWERYFIKOWANY | ram'));
     await page.locator('#confirm').check();

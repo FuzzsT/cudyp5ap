@@ -28,7 +28,11 @@ func checkLAN(index int)(bool,error){
 			ip,n,e:=net.ParseCIDR(a.String());if e!=nil||ip.To4()==nil{continue}
 			if !sub.Contains(ip)&&!n.Contains(target){continue}
 			ones,bits:=n.Mask.Size()
-			if i.Index==index&&ip.Equal(target)&&ones==24&&bits==32&&!existing{existing=true;continue}
+			if i.Index==index&&ones==24&&bits==32{
+				if ip.Equal(net.ParseIP("192.168.1.1")){return false,fmt.Errorf("Karta %s ma adres routera 192.168.1.1. Wybierz inny adres komputera.",i.Name)}
+				if ip.Equal(target){if existing{return false,fmt.Errorf("Powielony adres 192.168.1.88")};existing=true}
+				continue // inny adres w tej samej /24 na wybranym izolowanym LAN
+			}
 			return false,fmt.Errorf("Konflikt podsieci na %s (%s). Odłącz pozostałe karty lub zmień konfigurację przed TFTP.",i.Name,a)
 		}
 	}

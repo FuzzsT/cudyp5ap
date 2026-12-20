@@ -11,18 +11,20 @@ import (
 	"time"
 )
 
-func rrq(p []byte)(string,bool) {
+func parseRRQ(p []byte)(string,bool) {
 	if len(p)<10||len(p)>512||p[0]!=0||p[1]!=1||p[len(p)-1]!=0{return "",false}
 	fields:=bytes.Split(p[2:len(p)-1],[]byte{0})
 	if len(fields)<2||len(fields)%2!=0||!strings.EqualFold(string(fields[1]),"octet"){return "",false}
 	for _,f:=range fields{if len(f)==0{return "",false};for _,c:=range f{if c<32||c>126{return "",false}}}
-	name:=string(fields[0]);if name!=stockName&&name!=ramName{return "",false}
-	return name,true
+	return string(fields[0]),true
+}
+func rrq(p []byte)(string,bool){
+	name,ok:=parseRRQ(p);return name,ok&&(name==stockName||name==ramName)
 }
 
 type eventFunc func(string,int)
 func transfer(ctx context.Context, bind net.IP, peer *net.UDPAddr, data []byte, update eventFunc)error{
-	if len(data)/512+1>65535{return errors.New("Obraz przekracza limit TFTP 16-bit block")}
+	if len(data)>maxTFTPImage{return errors.New("Obraz przekracza limit TFTP 16-bit block")}
 	c,e:=net.DialUDP("udp4",&net.UDPAddr{IP:bind},peer);if e!=nil{return e}
 	defer c.Close()
 	go func(){<-ctx.Done();c.Close()}()
@@ -52,12 +54,31 @@ func serve(ctx context.Context, listener *net.UDPConn, expected net.IP, name str
 	defer listener.Close()
 	go func(){<-ctx.Done();listener.Close()}()
 	buf:=make([]byte,2048)
+	var lastReject time.Time
 	for{
 		n,peer,e:=listener.ReadFromUDP(buf);if e!=nil{if ctx.Err()!=nil{return ctx.Err()};return e}
-		request,ok:=rrq(buf[:n])
-		if !peer.IP.Equal(expected)||!ok||request!=name{continue}
+		request,ok:=parseRRQ(buf[:n])
+		if !peer.IP.Equal(expected)||!ok||request!=name{
+			if ok&&time.Since(lastReject)>time.Second{events(fmt.Sprintf("RRQ od %s: %q — odrzucono (oczekiwano %s / %s)",peer.IP,request,expected,name),-1);lastReject=time.Now()};continue
+		}
 		events("RRQ "+name+" od "+peer.IP.String(),0)
 		bind:=listener.LocalAddr().(*net.UDPAddr).IP
 		return transfer(ctx,bind,peer,data,events)
+	}
+}
+
+func observeRequests(ctx context.Context,listener *net.UDPConn,events eventFunc)error{
+	defer listener.Close()
+	go func(){<-ctx.Done();listener.Close()}()
+	buf:=make([]byte,2048)
+	var last time.Time
+	for{
+		n,peer,e:=listener.ReadFromUDP(buf)
+		if e!=nil{if ctx.Err()!=nil{return ctx.Err()};return e}
+		name,ok:=parseRRQ(buf[:n])
+		if ok&&time.Since(last)>time.Second{
+			events(fmt.Sprintf("TEST RRQ od %s: %q — połączenie działa; NIE wysłano pliku",peer.IP,name),-1)
+			last=time.Now()
+		}
 	}
 }

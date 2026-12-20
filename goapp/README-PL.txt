@@ -1,4 +1,4 @@
-Cudy P5 AIO Go 2.0 RC1.1
+Cudy P5 AIO Go 2.0 RC1.2
 ======================
 Eksperymentalne obrazy dla P5 EU V1.0, 256 MiB RAM, 128 MiB NAND, dwa sloty po 36 MiB.
 Kompilacje i testy na runnerach CI, brak potwierdzenia na Twoim fizycznym P5.
@@ -23,6 +23,25 @@ przywrócenie stock, jeśli urządzenie zaakceptuje oryginalny podpis. Program s
 oryginalny SHA-256 ZIP i BIN. Nie wytwarza podpisu producenta. Nie używaj ścieżki
 R21, aby zainstalować custom firmware.
 
+Własny sprawdzony fabryczny BIN i uruchamianie TFTP
+-------------------------------------------------
+Wybierz fabryczny plik BIN, który już wcześniej skutecznie przywrócił system
+na TYM P5 przez RESET/TFTP. Jeśli suma nie występuje w katalogu, pojawi się
+opcja Własny sprawdzony obraz Cudy. Potwierdź dokładnie ten plik, wybierz Ethernet,
+potwierdź izolowane połączenie i kliknij Start TFTP własny BIN.
+Nie ma konwersji ani zmian nagłówka: TFTP udostępnia oryginalne bajty pod nazwą
+recovery.bin. Lokalna deklaracja nie oznacza weryfikacji podpisu i nie dodaje
+pliku do zaufanego katalogu. Nie wybieraj OpenWrt, ELF, UBI, kopii NAND ani MBN
+jako własnego fabrycznego recovery. Rozpoznane niezgodne formaty są odrzucane.
+Inne ZIP rozpakuj samodzielnie przed wyborem właściwego fabrycznego BIN.
+Jeśli przycisk jest szary, przy nim widoczna będzie konkretna przyczyna.
+Test UDP 69 (bez pliku) wymaga tylko karty i izolowanego kabla. Nasłuchuje RRQ,
+pokazuje źródło i nazwę, ale NIE wysyła firmware. Zatrzymaj test, zanim rozpoczniesz
+właściwą sesję. Jeśli aplikacja nie może otworzyć portu, zamknij inne serwery TFTP.
+Nie wyłączaj całej zapory Windows; zezwól tylko tej aplikacji na lokalny ruch.
+Na wybranym izolowanym LAN dopuszczalne są istniejące adresy z 192.168.1.0/24
+inne niż adres routera; konkurencyjna podsieć na innych kartach nadal jest blokowana.
+
 Porównanie działającego recovery z OpenWrt (bez flashowania)
 ---------------------------------------------------------
 W głównym polu wybierz działający recovery.bin, a w sekcji Porównaj z drugim
@@ -31,7 +50,7 @@ CRC32, rozpoznane nagłówki, pierwszą różnicę oraz wspólny początek i kon
 Eksportuj raport JSON i udostępnij go tylko osobie, która prowadzi diagnostykę.
 Raport nie zawiera surowych bajtów, kopii NAND, ścieżek lokalnych ani logów.
 Porównanie nigdy nie zapisuje obrazu, nie zmienia pliku TFTP i nie potwierdza
-podpisu producenta. Nieznany obraz pozostaje zablokowany dla TFTP.
+podpisu producenta. Nieznany obraz pozostaje domyślnie zablokowany; wyjątek wymaga deklaracji działającego fabrycznego BIN.
 Jeśli główny obraz jest identyczny z przypiętym R21 2.4.27, program go rozpozna.
 
 Ścieżka do custom firmware z R21
