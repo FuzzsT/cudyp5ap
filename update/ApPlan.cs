@@ -172,6 +172,7 @@ partial class Dashboard {
     ApPlan currentPlan;
 
     void PlanAp() {
+        if (TemporaryInUse()) return;
         using (var win = new Form { Text = "P5 | Plan punktu dostępowego", Font = this.Font,
             ClientSize = new Size(630, 525), StartPosition = FormStartPosition.CenterParent,
             MinimizeBox = false, MaximizeBox = false, FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -263,6 +264,7 @@ partial class Dashboard {
     }
 
     void LoadPlan() {
+        if (TemporaryInUse()) return;
         using (var d = new OpenFileDialog { Filter="Plan P5|*.p5ap" }) {
             if (d.ShowDialog(this) == DialogResult.OK) SetPlan(ApPlan.ReadFile(d.FileName));
         }

@@ -7,3 +7,5 @@ Jounin.cs
 RecoveryLog.cs
 PanelAccess.cs
 OfflineKit.cs
+TemporaryAddress.cs
+TemporaryWindow.cs

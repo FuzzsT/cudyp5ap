@@ -95,6 +95,10 @@ partial class Dashboard : Form {
     bool busy;
     [STAThread] static void Main(string[] args) {
         Application.EnableVisualStyles();
+        if(args.Length>0 && args[0]=="/temporary-ap"){
+            TemporaryWindow.Run(args);
+            return;
+        }
         if(args.Length==1 && args[0].Equals("/update",StringComparison.OrdinalIgnoreCase)){
             Process.Start(Updates);
             return;
@@ -155,6 +159,7 @@ partial class Dashboard : Form {
         if(c!=null){c.Close();Print("Monitor zatrzymany.");}
     }
     async void Listen(){
+        if (TemporaryInUse()) return;
         if(active!=null || listener!=null || exporting){Print("Inna sesja jest aktywna.");return;}
         if(ethernet.SelectedIndex<0){Print("Wybierz Ethernet IPv4.");return;}
         UdpClient c=null;
@@ -178,7 +183,7 @@ partial class Dashboard : Form {
         }
     }
     public Dashboard(string[] args){
-        Text="Cudy P5 AIO 1.8.0 | AP i Tftpd64";
+        Text="Cudy P5 AIO 1.9.0 | AP i Tftpd64";
         Size=new Size(1040,790); MinimumSize=new Size(760,540);
         Font=new Font("Segoe UI",10);
         AutoScaleMode=AutoScaleMode.Font;
@@ -202,6 +207,7 @@ partial class Dashboard : Form {
         Add("Otwórz aktualny adres",()=>Open("/"));
         Add("Użyj nowego IP z planu",PanelAfterChange);
         Add("Sprawdź dostęp do panelu",CheckPanel);
+        Add("Tymczasowe IP na 10 min",OpenTemporaryAddress);
         LabelFor("03   PO PODŁĄCZENIU P5");
         Add("Test AP",ShowClients);
         Page("TFTP");

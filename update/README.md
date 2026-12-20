@@ -1,4 +1,4 @@
-# Cudy P5 AIO 1.8.0 dla Windows
+# Cudy P5 AIO 1.9.0 dla Windows
 
 Narzędzie dla Cudy P5 EU V1.0, R21. Wymaga .NET Framework 4.8. Rozpakuj całą paczkę Windows, sprawdź SHA256SUMS i uruchom **START.cmd**. Skrypt wybierze wersję x64 albo x86. Możesz również uruchomić właściwy EXE bezpośrednio. Pliki EXE są niepodpisane. [Kompilacje Windows na GitHubie](https://github.com/FuzzsT/cudyp5ap/actions/workflows/windows-aio.yml).
 
@@ -23,7 +23,20 @@ Plan pozostaje lokalny. Program nie loguje się do routera ani nie zapisuje usta
 
 **Sprawdź dostęp do panelu** wybiera kartę Ethernet lub Wi-Fi w podsieci wpisanego IPv4 i wykonuje jedno żądanie HTTP do strony głównej. Test pomija serwer proxy, nie używa danych logowania i nie podąża za przekierowaniami. Wynik potwierdza jedynie odpowiedź serwera. Dla panelu z samym HTTPS sprawdź jego adres w przeglądarce.
 
-Jeśli komputer jest poza podsiecią nowego adresu, wczytaj właściwy plan AP i ponów test. Na czas naprawy odłącz główny router, podłącz PC bezpośrednio do LAN P5 i zapisz ustawienia karty. Wyłącznie na tym odizolowanym kablu możesz tymczasowo ustawić poprzedni adres PC i maskę z planu, o ile adres jest wolny. Zostaw puste pola bramy i DNS. Po sprawdzeniu panelu przywróć ustawienia karty przed ponownym podłączeniem sieci. Aplikacja sama nie zmienia konfiguracji Windows.
+Jeśli komputer jest poza podsiecią nowego adresu, wczytaj właściwy plan AP i ponów test. Na czas naprawy odłącz główny router, podłącz PC bezpośrednio do LAN P5 i zapisz ustawienia karty. Wyłącznie na tym odizolowanym kablu możesz tymczasowo ustawić poprzedni adres PC i maskę z planu, o ile adres jest wolny. Zostaw puste pola bramy i DNS. Po sprawdzeniu panelu przywróć ustawienia karty przed ponownym podłączeniem sieci. Plan i test dostępu pozostawiają ustawienia karty bez zmian. Opcjonalne dodanie adresu opisano poniżej.
+
+### Tymczasowy adres komputera po wyłączeniu DHCP
+
+Jeżeli panel działa, pomiń tę opcję. Ta funkcja ułatwia ponowne połączenie z panelem po zmianie adresu LAN lub wyłączeniu DHCP. Nie służy do TFTP i nie ustawia trybu AP w routerze.
+
+1. Wczytaj plan AP. Sprawdź w nim nowy adres P5, maskę oraz wcześniejszy adres komputera. Jeśli nie zgadzają się z Twoją siecią, popraw plan.
+2. Odłącz P5 od głównej sieci. Podłącz komputer bezpośrednio do LAN P5 i upewnij się, że poprzedni adres PC jest wolny na tym połączeniu. Zamknij serwer Tftpd i odłącz inne interfejsy prowadzące do tej samej podsieci.
+3. Kliknij **AP → Tymczasowe IP na 10 min**. Windows poprosi o potwierdzenie uprawnień administratora dla osobnego okna. Sprawdź pochodzenie aplikacji. Jej pliki EXE są niepodpisane. Anulowanie nie zmienia adresów.
+4. Wybierz właściwą kartę Ethernet i kliknij **Dodaj adres na 10 minut**. Samo otwarcie okna nie dodaje adresu. Funkcja wymaga aktywnej karty bez bramy IPv4. Przy pokrywających się podsieciach lub konflikcie IP wróć do diagnostyki adresów.
+5. Po komunikacie o aktywnym adresie wybierz w głównym oknie **Użyj nowego IP z planu**. Sprawdź ustawienia P5. Zakończ sesję przyciskiem **Usuń dodany adres i zakończ** przed powrotem do sieci. Sprawdź, czy dodatkowy adres zniknął. Gdy Windows zgłosi problem, odłącz kabel i sprawdź konfigurację karty przed powrotem do sieci.
+6. Połącz LAN z LAN, połącz klienta z Wi-Fi P5 i użyj **Test AP**.
+
+Osobne okno używa [Windows IP Helper](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-createunicastipaddressentry). Żąda dodatkowego nietrwałego adresu IPv4 z czasem ważności 600 sekund. Nie wywołuje zmiany DNS, bramy ani ustawień usługi DHCP. Przy zamknięciu, konflikcie lub upływie czasu sprawdza tożsamość wpisu przed jego usunięciem. Jeśli adres został zmodyfikowany albo podmieniony przez inny program, okno zgłasza problem i pozostawia obcy wpis bez zmian.
 
 ## Pakiet offline do przywracania Cudy
 
@@ -66,3 +79,5 @@ Istniejąca funkcja testu RAM z konsolą UART jest odrębnym narzędziem ekspery
 ## Budowanie
 
 W Windows x64 z .NET Framework 4.8 uruchom w PowerShell `./update/build.ps1` z katalogu głównego repozytorium. Skrypt testuje obie architektury i umieszcza pliki w `update/dist`. Test `./update/Tests-x64.exe --check-r21` tworzy tymczasowy pakiet offline z oryginalnych plików, otwiera go ponownie, uruchamia kolejno Tftpd64 i Tftpd32 na adresie 127.0.0.1, sprawdza odebrane bajty i odrzucanie zmienionych plików. Po próbie zamyka swoje procesy i usuwa dane testowe. Paczka aplikacji nie zawiera obrazów firmware ani zewnętrznych serwerów.
+
+Testy na Windows obejmują symulację konfliktu IP, zmiany wpisu i utraty połączenia. Osobna próba w GitHub Actions dodaje i usuwa adres testowy wyłącznie na programowym interfejsie pętli zwrotnej. Nie potwierdza działania na fizycznej karcie Ethernet ani przy przełączaniu kabla z P5.

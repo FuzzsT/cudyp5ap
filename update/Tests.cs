@@ -3,6 +3,8 @@ using System.IO;
 using System.Text;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -122,9 +124,111 @@ class Tests {
             Check(RecoveryLog.ReadFile(path).CompleteSizes==1,"UTF16 Tftpd log");
         } finally {File.Delete(path);}
     }
+    sealed class FakeAddresses:IAddressStore {
+        internal AddressRow? entry;
+        internal int adds, removes;
+        public AddressRow? Find(AddressRow key){ return entry; }
+        public void Create(AddressRow item){
+            if (entry.HasValue) throw new Exception("unexpected duplicate");
+            adds++;
+            item.Created=7654321;
+            item.DadState=1;
+            entry=item;
+        }
+        public void Remove(AddressRow item){
+            if (!entry.HasValue || item.Created!=entry.Value.Created) throw new Exception("unowned entry");
+            removes++;
+            entry=null;
+        }
+    }
+
+    static void TemporaryTests(){
+        var plan=new ApPlan("192.168.10.1","255.255.254.0","192.168.10.100","192.168.10.150",
+                            "192.168.10.2","192.168.10.101","192.168.10.1");
+        Check(TemporaryAddress.Overlap(plan,"192.168.11.252","255.255.255.0"),"reject overlapping /24");
+        Check(TemporaryAddress.Overlap(plan,"192.168.90.4","255.255.0.0"),"reject overlapping /16");
+        Check(!TemporaryAddress.Overlap(plan,"169.254.7.6","255.255.0.0"),"APIPA link allowed");
+        Check(!TemporaryAddress.Overlap(plan,"192.168.12.1","255.255.255.0"),"disjoint networks");
+        Check(Marshal.SizeOf(typeof(AddressRow))==80 && Marshal.OffsetOf(typeof(AddressRow),"Created").ToInt32()==72,"Windows address ABI");
+        var key=WindowsAddressStore.ForPlan(123,plan);
+        Check(key.Valid==600 && key.Preferred==600 && key.Prefix==23 && key.Family==2 && key.Luid==123 &&
+            new IPAddress(BitConverter.GetBytes(key.IPv4)).ToString()==plan.PC,"IP helper request fields");
+        var db=new FakeAddresses();
+        var session=new TemporaryAddress(db,key);
+        session.Begin();
+        Check(!session.Ready(),"wait for DAD");
+        var live=db.entry.Value;
+        live.DadState=4; live.Valid=live.Preferred=598; db.entry=live;
+        Check(session.Ready(),"address ready after DAD");
+        session.End(); session.End();
+        Check(db.adds==1 && db.removes==1 && !db.entry.HasValue,"remove owned address exactly once");
+        db.entry=live;
+        var existing=new TemporaryAddress(db,key);
+        Reject<InvalidOperationException>(existing.Begin,"existing address blocked");
+        existing.End();
+        Check(db.entry.HasValue && db.removes==1,"original address retained");
+        db.entry=null;
+        var expired=new TemporaryAddress(db,key); expired.Begin(); db.entry=null;
+        expired.End();
+        Check(db.removes==1,"no delete after expiry");
+        var conflict=new TemporaryAddress(db,key); conflict.Begin();
+        live=db.entry.Value; live.DadState=2; db.entry=live;
+        Reject<InvalidOperationException>(()=>conflict.Ready(),"duplicate detected");
+        conflict.End();
+        Check(!db.entry.HasValue,"duplicate rolled back");
+        for (int i=0;i<5;i++){
+            db.entry=null;
+            var changed=new TemporaryAddress(db,key); changed.Begin();
+            live=db.entry.Value;
+            if(i==0)live.Created++;
+            if(i==1)live.Luid++;
+            if(i==2)live.Prefix--;
+            if(i==3)live.Valid=UInt32.MaxValue;
+            if(i==4)live.SkipAsSource=1;
+            db.entry=live;
+            Reject<InvalidOperationException>(changed.End,"changed row not removed "+i);
+            Check(db.entry.HasValue && db.removes==2,"preserve replacement "+i);
+        }
+        using(var owner=System.Diagnostics.Process.GetCurrentProcess())
+        using(var dialog=new TemporaryWindow(plan,owner)){
+            dialog.Show(); Application.DoEvents();
+            Check(dialog.Visible,"temporary dialog opens without changes");
+            dialog.Close();
+        }
+    }
+
+    // Only the explicit CI invocation runs this check. No physical NIC is eligible.
+    static void LoopbackAddress(){
+        var db=new WindowsAddressStore();
+        foreach(var nic in NetworkInterface.GetAllNetworkInterfaces()){
+            if(nic.NetworkInterfaceType!=NetworkInterfaceType.Loopback || !nic.Supports(NetworkInterfaceComponent.IPv4)) continue;
+            ulong luid=WindowsAddressStore.Luid(Guid.Parse(nic.Id));
+            var seed=WindowsAddressStore.Key(luid,"127.0.0.1");
+            var loopback=db.Find(seed);
+            Check(loopback.HasValue && loopback.Value.Luid==luid && loopback.Value.IPv4==seed.IPv4 &&
+                loopback.Value.Index==nic.GetIPProperties().GetIPv4Properties().Index,"IP Helper sees IPv4 software loopback");
+            // A local, documentation-only /32. It cannot change a physical interface, DNS or the default gateway.
+            var test=WindowsAddressStore.Key(luid,"192.0.2.191");
+            test.Prefix=32; test.Preferred=test.Valid=60;
+            test.PrefixOrigin=test.SuffixOrigin=1;
+            var session=new TemporaryAddress(db,test);
+            Check(!db.Find(test).HasValue,"loopback address not already assigned");
+            try {
+                session.Begin();
+                for(int n=0;n<40 && !session.Ready();n++) Thread.Sleep(150);
+                Check(session.Ready(),"native loopback DAD ready");
+                var live=db.Find(test);
+                Check(live.HasValue && live.Value.Valid<=60 && live.Value.Created>0,"native finite lifetime and creation stamp");
+            } finally {session.End();}
+            Check(!db.Find(test).HasValue && db.Find(seed).HasValue,"native temporary IP removed and loopback retained");
+            return;
+        }
+        throw new Exception("Cannot find Windows software loopback.");
+    }
+
     static void Forms(){
         using(var form=new Dashboard(new string[0])){
-            Check(form.Text.Contains("1.8.0"),"construct Windows dashboard");
+            Check(form.Text.Contains("1.9.0"),"construct Windows dashboard");
             form.Show();
             Application.DoEvents();
             TabControl tabs=null;
@@ -262,6 +366,7 @@ class Tests {
         }finally{Directory.Delete(dir,true);}
     }
     [STAThread] static void Main(string[] args){
+        if (args.Length==1 && args[0]=="--check-address") { LoopbackAddress(); return; }
         if (args.Length>=1 && args[0]=="--check-r21") { RealPackage(); return; }
         string ini=Jounin.Profile(@"C:\P5\root",IPAddress.Loopback,15069);
         Check(ini.Contains("Services=1\r\nSecurityLevel=3") && ini.Contains("LocalIP=127.0.0.1\r\nTftpPort=15069"),"read-only local profile");
@@ -272,6 +377,7 @@ class Tests {
         ApComparison();
         PanelAndAddress();
         LogCases();
+        TemporaryTests();
         Forms();
         Transfer(512,true);
         Transfer(428652,false);

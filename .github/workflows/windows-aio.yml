@@ -22,6 +22,15 @@ jobs:
       - name: Test and compile Windows Forms x64 and x86
         shell: pwsh
         run: ./update/build.ps1
+      - name: Exercise Windows IP Helper on software loopback only
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          foreach ($arch in 'x64','x86') {
+            & ".\update\Tests-$arch.exe" --check-address
+            if ($LASTEXITCODE) { throw "Loopback address test failed on $arch" }
+          }
       - name: Build, reopen and test the offline kit with Tftpd64 and Tftpd32 on loopback
         if: github.event_name != 'pull_request'
         shell: pwsh
@@ -31,7 +40,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Offline kit, R21 or transfer verification failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: Cudy-P5-AIO-v1.8.0-Windows
+          name: Cudy-P5-AIO-v1.9.0-Windows
           path: |
             update/dist/CudyP5-AIO-x64.exe
             update/dist/CudyP5-AIO-x86.exe

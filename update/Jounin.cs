@@ -148,6 +148,7 @@ internal static class Jounin {
 
 partial class Dashboard {
     async void StartPortable() {
+        if (TemporaryInUse()) return;
         if (active != null || listener != null || exporting) { Print("Zatrzymaj poprzednia sesje."); return; }
         if (lastFolder == null || layout.Text != "Stock") { Print("Najpierw przygotuj recovery.bin R21 w tej sesji dla potwierdzonego Stock."); return; }
         string zip = offlineZip;
