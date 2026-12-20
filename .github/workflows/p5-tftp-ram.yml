@@ -1,0 +1,124 @@
+name: P5 TFTP RAM Web Recovery
+on:
+  push:
+    branches: [p5-tftp-ram-20261220]
+    paths: ['.github/workflows/p5-tftp-ram.yml', 'recovery/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      TOOLCHAIN_COMMIT: 0daf0879219130c46812cd5029fbcc2940316b16
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: project
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MayorBug/ubootP5webui
+          ref: f9eb1c0627936c8cf33da6e466560b80da407636
+          path: upstream
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libncurses-dev gawk gettext libssl-dev \
+            python3-venv zlib1g-dev libfdt-dev wget cpio flex bison bc rsync zopfli device-tree-compiler
+          python3 -m venv "$RUNNER_TEMP/p5-python"
+          "$RUNNER_TEMP/p5-python/bin/pip" install unicorn==2.1.4
+          echo "$RUNNER_TEMP/p5-python/bin" >> "$GITHUB_PATH"
+          npm install --prefix "$RUNNER_TEMP/p5-node" --no-audit --no-fund \
+            html-minifier-terser@7.2.0 clean-css@5.3.3 terser@5.44.0 svgo@4.0.0 playwright@1.61.1
+          echo "NODE_PATH=$RUNNER_TEMP/p5-node/node_modules" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/p5-node/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Fetch pinned ARM toolchain
+        run: |
+          toolchain="$RUNNER_TEMP/p5-toolchain"
+          git init "$toolchain"
+          git -C "$toolchain" remote add origin https://github.com/1980490718/toolchain-arm_cortex-a7_gcc-5.2.0.git
+          git -C "$toolchain" fetch --depth=1 origin "$TOOLCHAIN_COMMIT"
+          git -C "$toolchain" checkout --detach FETCH_HEAD
+          test "$(git -C "$toolchain" rev-parse HEAD)" = "$TOOLCHAIN_COMMIT"
+          cross="$toolchain/toolchain-arm_cortex-a7_gcc-5.2.0_musl-1.1.16_eabi/bin/arm-openwrt-linux-"
+          test -x "${cross}gcc"
+          echo "P5_CROSS=$cross" >> "$GITHUB_ENV"
+
+
+      - name: Build RAM ELF and verify export
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          mkdir ../assets
+          git archive --format=tar.gz -o ../assets/ubootP5webui-source.tar.gz HEAD
+          ./tools/p5/build-ramtest.sh "$P5_CROSS"
+          out="$GITHUB_WORKSPACE/assets"
+          cd out-p5-ramtest/ram-only
+          sha256sum -c SHA256SUMS
+          elf=p5-ramtest-NOT-FOR-FLASH.elf
+          readelf -h "$elf" | grep -E 'Machine: +ARM'
+          cp "$elf" "$out/webrecovery.bin"
+          cmp "$elf" "$out/webrecovery.bin"
+          cp memory-report.txt "$out/"
+          cd "$out"
+          python3 - <<'PY' > RAM-check.txt
+          import zlib, pathlib
+          b = pathlib.Path('webrecovery.bin').read_bytes()
+          assert b[:5] == b'\x7fELF\x01'
+          print(f'RAM ONLY webrecovery.bin bytes={len(b)} CRC32={zlib.crc32(b):08x}')
+          PY
+          cat RAM-check.txt
+      - name: Test stock preparation outside release assets
+        shell: pwsh
+        run: |
+          ./project/recovery/Get-Recovery.ps1
+          if (!(Test-Path ./project/recovery/Stock-R21/recovery.bin)) { throw "Missing R21" }
+      - name: Package separate recovery methods
+        run: |
+          cp project/recovery/Get-Recovery.ps1 assets/
+          cd assets
+          sha256sum * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P5-RAM-only
+          path: assets/
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/p5-tftp-ram-20261220' && github.repository == 'FuzzsT/cudyp5ap'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: P5-RAM-only
+          path: assets
+      - name: Publish RAM prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd assets
+          sha256sum -c SHA256SUMS
+          cat > ../notes <<'EOF'
+          **Cudy P5 256 MiB RAM / 128 MiB NAND. Wydanie testowe bez testu na fizycznym routerze.**
+
+          **webrecovery.bin** to ELF do RAM przez UART i TFTP. Nigdy nie zapisuj go do NAND ani nie podawaj jako recovery.bin. Wykonaj [instrukcję, punkt 2](https://github.com/MayorBug/ubootP5webui/blob/f9eb1c0627936c8cf33da6e466560b80da407636/INSTALL.md), zastępując nazwę ELF nazwą webrecovery.bin. Sprawdź rozmiar i CRC32 w RAM-check.txt przed bootelf. Sam RESET nie uruchomi tego obrazu.
+
+          **Get-Recovery.ps1** pobiera z Cudy oryginalny P5 R21 2.4.27 i tworzy Stock-R21/recovery.bin na komputerze po kontroli SHA-256. Tylko do przywracania OEM na zgodnym urządzeniu. Użyj osobnego folderu TFTP. Przywracanie może nadpisać OpenWrt.
+
+          Źródła i licencje U-Boot w ubootP5webui-source.tar.gz. Obraz OEM nie jest redystrybuowany.
+          EOF
+          gh release create p5-ram-20261220-rc1 --target "$GITHUB_SHA" --prerelease --title "P5 Web Recovery RAM + Cudy R21 downloader • RC1" --notes-file ../notes webrecovery.bin RAM-check.txt memory-report.txt Get-Recovery.ps1 ubootP5webui-source.tar.gz SHA256SUMS

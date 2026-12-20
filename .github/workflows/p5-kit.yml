@@ -1,0 +1,90 @@
+name: P5 RAM and Stock Windows Kit
+on:
+  push:
+    branches: [p5-tftp-kit-rc2]
+    paths: ['kit/**', '.github/workflows/p5-kit.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify RC1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download p5-ram-20261220-rc1 -D assets
+          if ($LASTEXITCODE) {throw 'RC1 unavailable'}
+          if ((Get-FileHash 'assets/Get-Recovery.ps1').Hash -ne '4b2b88659561a379a8ca8f83fc96f51bda626695ae74abc2d705ee07a54906d5') {throw 'Invalid Get-Recovery.ps1'}
+          if ((Get-FileHash 'assets/memory-report.txt').Hash -ne '1d97c1c6178bce5f716406c0f61e221eec497870b8671b4ec9ecaf0e6ea39960') {throw 'Invalid memory-report.txt'}
+          if ((Get-FileHash 'assets/RAM-check.txt').Hash -ne '05785c27d22692c6b41976fca10de2d860c3f6a8a2921526d8a17bb913925cdf') {throw 'Invalid RAM-check.txt'}
+          if ((Get-FileHash 'assets/SHA256SUMS').Hash -ne 'c3ee18a22e3891fc8548ebbfb488b334ea0ad763773ecc046378b8563a4c708a') {throw 'Invalid SHA256SUMS'}
+          if ((Get-FileHash 'assets/ubootP5webui-source.tar.gz').Hash -ne 'f665b83f264f27fc7cffdfba29bc6917f7b93d63f8c78c107ec041005867b668') {throw 'Invalid ubootP5webui-source.tar.gz'}
+          if ((Get-FileHash 'assets/webrecovery.bin').Hash -ne '42fde89785f27d8018603858ac2f44eebb71082304d5033a9959f25fb8b133bc') {throw 'Invalid webrecovery.bin'}
+          Remove-Item assets/SHA256SUMS
+      - name: Compile and test Windows kit
+        run: |
+          New-Item -ItemType Directory -Path kit-out/RAM-ONLY -Force
+          Copy-Item assets/webrecovery.bin kit-out/RAM-ONLY/
+          Copy-Item assets/RAM-check.txt,kit/START.txt kit-out/
+          & "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:exe /platform:anycpu /out:kit-out\P5Kit.exe /reference:System.IO.Compression.dll kit\P5Kit.cs update\StockRecovery.cs
+          if ($LASTEXITCODE) {throw 'Compile error'}
+          Compress-Archive -Path kit-out/* -DestinationPath assets/P5-TFTP-Windows.zip
+          Expand-Archive assets/P5-TFTP-Windows.zip -DestinationPath 'Test P5'
+          Set-Location 'Test P5'
+          ./P5Kit.exe --ram
+          if ($LASTEXITCODE) {throw 'RAM failed'}
+          Set-Content RAM-ONLY/recovery.bin 'bogus'
+          ./P5Kit.exe --ram
+          if ($LASTEXITCODE -ne 1) {throw 'Mixed directory accepted'}
+          Remove-Item RAM-ONLY/recovery.bin
+          Add-Content RAM-ONLY/webrecovery.bin 'bad'
+          ./P5Kit.exe --ram
+          if ($LASTEXITCODE -ne 1) {throw 'Corruption accepted'}
+          ./P5Kit.exe --stock
+          if ($LASTEXITCODE) {throw 'R21 download failed'}
+          $bin = @(Get-ChildItem P5-R21-TFTP-*/recovery.bin)
+          if ($bin.Count -ne 1 -or (Get-FileHash $bin[0].FullName).Hash -ne '4d5d440dbc1a8b86922422eede3cddf349ea11b52806e71cc2112a282f131b62') {throw 'Invalid stock file'}
+          $bin[0].FullName | ForEach-Object { ' ' | ./P5Kit.exe $_ }
+          if ($LASTEXITCODE -or @(Get-ChildItem P5-R21-TFTP-*/recovery.bin).Count -ne 2) {throw 'Local export failed'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P5-TFTP-Kit
+          path: assets/
+          if-no-files-found: error
+  release:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: P5-TFTP-Kit
+          path: assets
+      - name: Publish RAM prerelease and verify ZIP download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd assets
+          unzip -t P5-TFTP-Windows.zip
+          sha256sum * > SHA256SUMS
+          cat > ../notes <<'EOF'
+          **Cudy P5 • Windows • wydanie testowe bez testu sprzętowego.**
+          Pobierz P5-TFTP-Windows.zip, rozpakuj, przeczytaj START.txt i uruchom P5Kit.exe. Tftpd64 instalujesz oddzielnie. Program nie zmienia adresu IP ani pamięci routera.
+
+          1. Web Recovery z RC1 do RAM przez UART i TFTP. webrecovery.bin to ELF, nie zapisuj go do NAND. Sam RESET nie uruchomi Web Recovery.
+          2. Przywracanie oryginału Cudy R21 2.4.27. Program pobiera ZIP od producenta, sprawdza SHA-256 i tworzy recovery.bin lokalnie w osobnym folderze. Przywracanie OEM może nadpisać OpenWrt. Możesz też przeciągnąć oryginalny ZIP lub BIN tej wersji na EXE.
+
+          Źródła i licencje U-Boot w ubootP5webui-source.tar.gz. Firmware Cudy nie jest redystrybuowany.
+          EOF
+          gh release create p5-ram-20261220-rc2 --target "$GITHUB_SHA" --prerelease --title "P5 TFTP Windows Kit + Web Recovery RAM • RC2" --notes-file ../notes *
+          gh release download p5-ram-20261220-rc2 -p P5-TFTP-Windows.zip -D ../verify
+          cmp P5-TFTP-Windows.zip ../verify/P5-TFTP-Windows.zip
+          cat SHA256SUMS
