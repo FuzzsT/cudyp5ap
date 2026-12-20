@@ -46,14 +46,7 @@ jobs:
           mkdir -p report
           tar -xOzf sdk.tar.gz openwrt/Readme.txt > report/vendor-readme.txt
           tar -xOzf sdk.tar.gz openwrt/18.06/package/feeds/luci/gui/luci-gui-R21/Makefile > report/r21-makefile.txt
-          grep -Ei '(^|/)([^/]*r21[^/]*|[^/]*defconfig[^/]*|feeds.conf[^/]*|build.sh)
-        with:
-          name: sdk-inventory
-          path: |
-            sdk-inventory.txt
-            SHA256SUMS
-            report/
- sdk-inventory.txt > report/build-candidates.txt || true
+          grep -Ei '(^|/)([^/]*r21[^/]*|[^/]*defconfig[^/]*|feeds\.conf[^/]*|build\.sh)$' sdk-inventory.txt > report/build-candidates.txt || test "$?" -eq 1
           head -100 report/build-candidates.txt
           head -100 report/vendor-readme.txt
       - uses: actions/upload-artifact@v4
@@ -62,3 +55,5 @@ jobs:
           path: |
             sdk-inventory.txt
             SHA256SUMS
+            report/
+          if-no-files-found: error
