@@ -21,4 +21,4 @@ Use the existing LAN bridge and existing wireless network assignments. Do not as
 
 Reference: https://github.com/npapatheodorou/cudy-openwrt-tutorial
 
-Status: specification only; no runtime configuration changes or flashable image.
+The [Windows AP planner](../update/README.md) implements input validation and a guided, manual procedure for the stock P5. It reads local adapter settings. It does not apply or commit router changes. The on-router engine remains a specification. See the [P5-specific vendor reply to Steve](https://www.cudy.com/en-eu/blogs/faq/how-to-configure-cudy-wi-fi-router-as-an-access-point?page=10).
