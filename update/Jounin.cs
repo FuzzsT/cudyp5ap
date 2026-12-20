@@ -19,14 +19,15 @@ internal static class Jounin {
     internal const string Zip64 = "3ad38a71c0d7d42915429f8f02945e27bcf88161ad1028980d1364af8f76bf22";
     internal const string Zip32 = "3e14c3830af443339bd0d90de9272d2b55662ec53e8479d4b54cbfb94e05a51e";
 
+    internal const int Size64 = 587589, Size32 = 564209;
     internal static string Hash(byte[] bytes) {
         using (var h = SHA256.Create())
             return BitConverter.ToString(h.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
     }
     static byte[] PortableExe(string zipPath, out string name) {
         using (var file = File.OpenRead(zipPath)) {
-            bool x64 = file.Length == 587589;
-            if (!x64 && file.Length != 564209) throw new InvalidDataException("Wybierz oryginalny ZIP portable 4.74.");
+            bool x64 = file.Length == Size64;
+            if (!x64 && file.Length != Size32) throw new InvalidDataException("Wybierz oryginalny ZIP portable 4.74.");
             byte[] zip = StockRecovery.ReadExact(file,(int)file.Length);
             if (Hash(zip) != (x64 ? Zip64 : Zip32)) throw new InvalidDataException("Niezgodny SHA-256 ZIP Tftpd 4.74.");
             if (x64 && !Environment.Is64BitOperatingSystem) throw new InvalidDataException("Wybierz Tftpd32 dla 32-bitowego Windows.");
@@ -149,12 +150,13 @@ partial class Dashboard {
     async void StartPortable() {
         if (active != null || listener != null || exporting) { Print("Zatrzymaj poprzednia sesje."); return; }
         if (lastFolder == null || layout.Text != "Stock") { Print("Najpierw przygotuj recovery.bin R21 w tej sesji dla potwierdzonego Stock."); return; }
-        string zip;
+        string zip = offlineZip;
+        if (zip == null)
         using (var pick = new OpenFileDialog { Filter="Tftpd64 lub Tftpd32 portable v4.74|*.zip" }) {
             if (pick.ShowDialog(this) != DialogResult.OK) return;
             zip = pick.FileName;
         }
-        if (MessageBox.Show(this,"Uruchomic Tftpd 4.74 z wybranego ZIP po sprawdzeniu SHA-256?\r\n" +
+        if (MessageBox.Show(this,"Uruchomić Tftpd 4.74 po sprawdzeniu SHA-256?\r\n" + Path.GetFileName(zip) + "\r\n" +
             "Wymagany izolowany Ethernet i P5 poza trybem recovery. Program udostepni R21 tylko do odczytu na 192.168.1.88:69 i wykona test na tym PC. " +
             "Serwer pozostanie otwarty w osobnym oknie. Zamknij go po zakonczeniu pracy.",
             "Start serwera TFTP",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;

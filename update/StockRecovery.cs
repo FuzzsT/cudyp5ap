@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
+using System.Threading;
 
 // Only a byte-for-byte copy of the documented Cudy R21 release may leave this module.
 // No unpacked path, bootloader command or network listener is derived from the image.
@@ -65,17 +66,22 @@ internal static class StockRecovery {
         return uri.IsAbsoluteUri && uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
             (uri.Host == "www.cudy.com" || uri.Host == "cudy.com" || uri.Host == "cdn.shopify.com");
     }
-    internal static byte[] Download() {
+    internal static byte[] Download(CancellationToken token = default(CancellationToken)) {
+        return Unpack(Fetch(Url, ZipSize, ValidHost, token));
+    }
+    internal static byte[] Fetch(string source, int size, Func<Uri,bool> allowed, CancellationToken token) {
         // Older .NET Framework executables may still default to TLS 1.0.
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        var uri = new Uri(Url);
+        var uri = new Uri(source);
         for (int hop = 0; hop < 4; hop++) {
-            if (!ValidHost(uri)) throw new InvalidDataException("Niedozwolony adres pobierania. Uzyj lokalnego ZIP Cudy.");
+            token.ThrowIfCancellationRequested();
+            if (!allowed(uri)) throw new InvalidDataException("Nieoczekiwany adres pobierania. Użyj zweryfikowanej paczki z dysku.");
             var request = (HttpWebRequest)WebRequest.Create(uri);
             request.AllowAutoRedirect = false;
             request.Timeout = 20000;
             request.ReadWriteTimeout = 20000;
-            request.UserAgent = "CudyP5-AIO/1.6";
+            request.UserAgent = "CudyP5-AIO/1.8";
+            using (token.Register(request.Abort))
             using (var response = (HttpWebResponse)request.GetResponse()) {
                 int status = (int)response.StatusCode;
                 if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
@@ -84,12 +90,12 @@ internal static class StockRecovery {
                     uri = new Uri(uri, redirect);
                     continue;
                 }
-                if (status != 200 || (response.ContentLength >= 0 && response.ContentLength != ZipSize))
-                    throw new InvalidDataException("Serwer nie zwrocil oczekiwanej paczki R21.");
-                using (var body = response.GetResponseStream()) return Unpack(ReadExact(body, ZipSize));
+                if (status != 200 || (response.ContentLength >= 0 && response.ContentLength != size))
+                    throw new InvalidDataException("Nieoczekiwany rozmiar lub status odpowiedzi serwera.");
+                using (var body = response.GetResponseStream()) return ReadExact(body, size);
             }
         }
-        throw new InvalidDataException("Nie mozna pobrac ZIP. Wybierz lokalny plik Cudy.");
+        throw new InvalidDataException("Nie można pobrać ZIP. Wybierz lokalną paczkę.");
     }
     internal static string Export(byte[] image, string parent) {
         Check(image, BinSize, BinHash);

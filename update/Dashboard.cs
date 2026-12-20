@@ -178,7 +178,7 @@ partial class Dashboard : Form {
         }
     }
     public Dashboard(string[] args){
-        Text="Cudy P5 AIO 1.7.0 | AP i Tftpd64";
+        Text="Cudy P5 AIO 1.8.0 | AP i Tftpd64";
         Size=new Size(1040,790); MinimumSize=new Size(760,540);
         Font=new Font("Segoe UI",10);
         AutoScaleMode=AutoScaleMode.Font;
@@ -201,6 +201,7 @@ partial class Dashboard : Form {
         ip.Text="192.168.10.1";ip.Width=242;menu.Controls.Add(ip);
         Add("Otwórz aktualny adres",()=>Open("/"));
         Add("Użyj nowego IP z planu",PanelAfterChange);
+        Add("Sprawdź dostęp do panelu",CheckPanel);
         LabelFor("03   PO PODŁĄCZENIU P5");
         Add("Test AP",ShowClients);
         Page("TFTP");
@@ -220,13 +221,18 @@ partial class Dashboard : Form {
             if(files.Count==0) Print("Brak obrazow obok EXE.");
             else Scan(files.ToArray());
         });
-        LabelFor("02   CUDY R21 / TFTPD64");
+        LabelFor("02   PAKIET OFFLINE");
+        Add("Pobierz pakiet offline",()=>Offline(true));
+        Add("Wczytaj pakiet offline",()=>Offline(false));
+        Add("Anuluj pobieranie pakietu",CancelOffline);
+        LabelFor("03   POJEDYNCZE PLIKI");
         Add("ZIP lub BIN > recovery.bin",()=>PrepareStock(false));
         Add("Pobierz R21 > recovery.bin",()=>PrepareStock(true));
+        LabelFor("04   SERWER TFTPD");
         Add("Kopiuj folder TFTP",CopyTftpFolder);
         Add("Test sieci dla Tftpd64",CheckTftpd);
         Add("Pobierz Tftpd 4.74 | ZIP",()=>Process.Start(Jounin.Releases));
-        Add("Start i test Tftpd | ZIP",StartPortable);
+        Add("Start i test Tftpd",StartPortable);
         Add("Strona Cudy | P5 1.0",()=>Process.Start(StockRecovery.Vendor));
         Add("Analizuj log Tftpd lub UART",ReadRecoveryLog);
         Page("Panel");
@@ -255,7 +261,7 @@ partial class Dashboard : Form {
         log.DragEnter+=(s,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;};
         log.DragDrop+=(s,e)=>Scan((string[])e.Data.GetData(DataFormats.FileDrop));
         FormClosing+=delegate(object sender,FormClosingEventArgs e){
-            if(exporting && e.CloseReason == CloseReason.UserClosing){e.Cancel=true;Print("Poczekaj na zakonczenie operacji TFTP lub zapisu R21.");return;}
+            if(exporting && e.CloseReason == CloseReason.UserClosing){e.Cancel=true;Print("Poczekaj na zakończenie operacji lub anuluj pobieranie pakietu.");return;}
             Stop();
         };
         Shown+=delegate{

@@ -5,3 +5,5 @@ Tftpd.cs
 ApPlan.cs
 Jounin.cs
 RecoveryLog.cs
+PanelAccess.cs
+OfflineKit.cs

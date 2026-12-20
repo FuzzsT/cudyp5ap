@@ -11,7 +11,7 @@ internal sealed class ApPlan {
     internal readonly string Gateway, Mask, First, Last, AP, PC, Server, Instructions;
     readonly uint start, end, network, broadcast;
 
-    static uint Number(string text, string label, bool mask) {
+    internal static uint Number(string text, string label, bool mask) {
         IPAddress ip;
         if (!IPAddress.TryParse(text, out ip) || ip.AddressFamily != AddressFamily.InterNetwork ||
             ip.ToString() != text || (!mask && !Checks.Private(text)))
@@ -28,7 +28,7 @@ internal sealed class ApPlan {
             throw new ArgumentException(label + " poza podsiecią lub jest adresem sieci albo rozgłoszeniowym.");
         return host;
     }
-    internal ApPlan(string gateway, string mask, string first, string last, string ap, string pc, string server = "") {
+    internal ApPlan(string gateway, string mask, string first, string last, string ap, string pc, string server = "", bool suggest = false) {
         uint gw = Number(gateway, "Router", false), m = Number(mask, "Maska", true);
         uint span = ~m;
         if (m == 0 || span < 3 || (span & (span + 1)) != 0)
@@ -40,6 +40,19 @@ internal sealed class ApPlan {
         Host(gateway, "Router", network, broadcast);
         uint lo = Host(first, "Start DHCP", network, broadcast), hi = Host(last, "Koniec DHCP", network, broadcast);
         if (lo > hi || (lo <= gw && gw <= hi)) throw new ArgumentException("Sprawdź kolejność i zakres DHCP. Wyklucz adres routera.");
+        if (suggest) {
+            uint candidate = network + 1;
+            // Skip the entire pool in one step, even with a large subnet.
+            while (candidate < broadcast) {
+                if (candidate >= lo && candidate <= hi) { candidate = hi + 1; continue; }
+                string text = Address(candidate);
+                if (candidate != gw && text != pc && text != server) break;
+                candidate++;
+            }
+            if (candidate >= broadcast)
+                throw new ArgumentException("Brak adresu poza pulą DHCP i podanymi urządzeniami. Sprawdź zakres adresów.");
+            ap = Address(candidate);
+        }
         uint ip = Host(ap, "Adres P5", network, broadcast);
         if (ip == gw || (ip >= lo && ip <= hi) || ip == Number(pc, "Komputer", false))
             throw new ArgumentException("Adres P5 koliduje z routerem, komputerem lub pulą DHCP.");
@@ -191,6 +204,17 @@ partial class Dashboard {
                 status.ForeColor = Color.DarkSlateBlue;
                 status.Text = fields[6].Text == "" ? "Sprawdź adres serwera DHCP na głównym routerze." :
                     "Adres serwera pobrano z Windows. Sprawdź początek i koniec puli.";
+            };
+            var propose = new Button { Text = "Zaproponuj IP dla P5", AutoSize = true, Anchor=AnchorStyles.Left };
+            grid.Controls.Add(propose,0,10);
+            propose.Click += delegate {
+                try {
+                    var proposal = new ApPlan(fields[0].Text.Trim(), fields[1].Text.Trim(), fields[3].Text.Trim(),
+                        fields[4].Text.Trim(), "", fields[2].Text.Trim(), fields[6].Text.Trim(), true);
+                    fields[5].Text = proposal.AP;
+                    status.ForeColor = Color.DarkSlateBlue;
+                    status.Text = "Propozycja poza pulą DHCP. Sprawdź w rezerwacjach i na innych urządzeniach, czy adres jest wolny.";
+                } catch (ArgumentException e) { status.Text = e.Message; status.ForeColor = Color.Firebrick; }
             };
             var submit = new Button { Text = "Sprawdź i pokaż plan", AutoSize = true, Anchor = AnchorStyles.Right };
             grid.Controls.Add(submit, 1, 10);

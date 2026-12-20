@@ -124,7 +124,7 @@ class Tests {
     }
     static void Forms(){
         using(var form=new Dashboard(new string[0])){
-            Check(form.Text.Contains("1.7.0"),"construct Windows dashboard");
+            Check(form.Text.Contains("1.8.0"),"construct Windows dashboard");
             form.Show();
             Application.DoEvents();
             TabControl tabs=null;
@@ -172,10 +172,66 @@ class Tests {
             }
         }
     }
-    static void RealPackage(string[] args){
+    static void PanelAndAddress(){
+        const string gw="192.168.10.1",mask="255.255.255.0",lo="192.168.10.2",hi="192.168.10.200";
+        var plan=new ApPlan(gw,mask,lo,hi,"","192.168.10.201","192.168.10.202",true);
+        Check(plan.AP=="192.168.10.203","suggestion skips router, pool, PC and DHCP server");
+        Check(new ApPlan("10.0.0.1","255.0.0.0","10.0.0.2","10.254.255.255","","10.2.0.3","",true).AP=="10.255.0.0","skip large pool");
+        Reject<ArgumentException>(()=>new ApPlan(gw,mask,lo,"192.168.10.254","","192.168.10.25","",true),"pool leaves no AP address");
+        var local=new ClientAddress { IP="192.168.10.87", Mask=mask };
+        var other=new ClientAddress { IP="192.168.1.88", Mask=mask };
+        Check(PanelAccess.SelectLocal(plan.AP,new[]{local,other},plan)==local.IP,"panel via matching network");
+        Reject<InvalidOperationException>(()=>PanelAccess.SelectLocal(plan.AP,new[]{other},plan),"wrong network");
+        Reject<InvalidOperationException>(()=>PanelAccess.SelectLocal(plan.AP,new[]{local,local},plan),"ambiguous network");
+        Reject<InvalidOperationException>(()=>PanelAccess.SelectLocal("192.168.10.255",new[]{local},plan),"no broadcast request");
+        Reject<InvalidOperationException>(()=>PanelAccess.SelectLocal(local.IP,new[]{local},plan),"PC and panel collision");
+        Reject<ArgumentException>(()=>PanelAccess.SelectLocal("example.org",new[]{local},plan),"hostname refused");
+        Reject<InvalidOperationException>(()=>PanelAccess.Request(new Uri("http://192.168.10.1/admin"),IPAddress.Parse(local.IP)),"non-root request rejected");
+        Reject<InvalidOperationException>(()=>PanelAccess.Request(new Uri("http://203.0.113.8/"),IPAddress.Parse(local.IP)),"non-private request rejected");
+        foreach (var status in new [] {200,302,401,404}){
+            var listener=new TcpListener(IPAddress.Loopback,0);
+            listener.Start();
+            try {
+                var endpoint=(IPEndPoint)listener.LocalEndpoint;
+                var url=new Uri("http://127.0.0.1:"+endpoint.Port+"/");
+                var job=Task.Run(()=> {
+                    using(var tcp=listener.AcceptTcpClient()){
+                        tcp.ReceiveTimeout=3000;
+                        using(var stream=tcp.GetStream())
+                        using(var reader=new StreamReader(stream,Encoding.ASCII)){
+                            string request=reader.ReadLine();
+                            if(request==null || !request.StartsWith("GET / HTTP/")) throw new Exception("panel GET");
+                            string line;
+                            while(!String.IsNullOrEmpty(line=reader.ReadLine()))
+                                if(line.StartsWith("Authorization:",StringComparison.OrdinalIgnoreCase) || line.StartsWith("Cookie:",StringComparison.OrdinalIgnoreCase)) throw new Exception("unexpected credentials");
+                            var reply=Encoding.ASCII.GetBytes("HTTP/1.1 "+status+" Test\r\n"+
+                                (status==302 ? "Location: /other\r\n" : "")+"Connection: close\r\nContent-Length: 0\r\n\r\n");
+                            stream.Write(reply,0,reply.Length);
+                        }
+                    }
+                });
+                int received=PanelAccess.Request(url,IPAddress.Loopback);
+                Check(received==status && job.Wait(5000) && !listener.Pending(),"panel "+status+" no credentials or redirect");
+            } finally { listener.Stop(); }
+        }
+        Check(OfflineKit.Allowed(new Uri("https://github.com/PJO2/tftpd64/releases/download/v4.74/"+OfflineKit.Name64)),"pinned server URL");
+        foreach (string url in new[]{"https://github.com/other/other.zip","https://release-assets.githubusercontent.com.example.org/file","http://release-assets.githubusercontent.com/file","https://user@release-assets.githubusercontent.com/file"})
+            Check(!OfflineKit.Allowed(new Uri(url)),"refuse archive redirect "+url);
+        string parent=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
+        try {
+            Reject<OperationCanceledException>(()=>OfflineKit.Create(parent,new CancellationToken(true),null),"cancel before download");
+            Check(Directory.GetFileSystemEntries(parent).Length==0,"cancelled kit leaves no output");
+        } finally {Directory.Delete(parent,true);}
+    }
+    static void RealPackage(){
         string dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
         try{
-            byte[] data=StockRecovery.Download();
+            var saved=OfflineKit.Create(dir,CancellationToken.None,null);
+            Check(Directory.GetDirectories(dir).Length==1,"one complete offline directory");
+            var kit=OfflineKit.Open(saved.Root);
+            Check(File.Exists(kit.Portable) && Directory.GetFileSystemEntries(kit.Served).Length==1,"reopen kit from disk without internet");
+            Check(File.ReadAllText(Path.Combine(kit.Root,"SHA256SUMS")).Contains(StockRecovery.BinHash),"hash list provided");
+            byte[] data=StockRecovery.Local(Path.Combine(kit.Served,"recovery.bin"));
             Check(data.Length==StockRecovery.BinSize,"pinned Cudy ZIP and inner BIN SHA-256");
             string output=StockRecovery.Export(data,dir);
             var folder=Path.GetDirectoryName(output);
@@ -185,12 +241,28 @@ class Tests {
             Check(output!=again && File.Exists(output),"no overwrite");
             data[data.Length-1]^=1;
             Reject<InvalidDataException>(()=>StockRecovery.Export(data,dir),"one-byte change rejected");
-            Check(Directory.GetDirectories(dir).Length==2,"no partial output");
-            for(int i=1;i<args.Length;i++) TestJounin(args[i],folder);
+            Check(Directory.GetDirectories(dir).Length==3,"no partial output");
+            string zip64=Path.Combine(kit.Root,OfflineKit.Name64);
+            string zip32=Path.Combine(kit.Root,OfflineKit.Name32);
+            TestJounin(zip64,kit.Served);
+            TestJounin(zip32,kit.Served);
+            string extra=Path.Combine(kit.Served,"unexpected.txt");
+            File.WriteAllText(extra,"private");
+            Reject<InvalidDataException>(()=>OfflineKit.Open(kit.Root),"unrelated file in TFTP root");
+            File.Delete(extra);
+            byte[] portable=File.ReadAllBytes(zip64);
+            portable[55]^=1;
+            File.WriteAllBytes(zip64,portable);
+            File.WriteAllText(Path.Combine(kit.Root,"SHA256SUMS"),Jounin.Hash(portable));
+            Reject<InvalidDataException>(()=>OfflineKit.Open(kit.Root),"altered archive rejected even with changed local manifest");
+            portable[55]^=1;
+            File.WriteAllBytes(zip64,portable);
+            File.WriteAllBytes(Path.Combine(kit.Served,"recovery.bin"),data);
+            Reject<InvalidDataException>(()=>OfflineKit.Open(kit.Root),"modified recovery rejected on reopen");
         }finally{Directory.Delete(dir,true);}
     }
     [STAThread] static void Main(string[] args){
-        if (args.Length>=1 && args[0]=="--check-r21") { RealPackage(args); return; }
+        if (args.Length>=1 && args[0]=="--check-r21") { RealPackage(); return; }
         string ini=Jounin.Profile(@"C:\P5\root",IPAddress.Loopback,15069);
         Check(ini.Contains("Services=1\r\nSecurityLevel=3") && ini.Contains("LocalIP=127.0.0.1\r\nTftpPort=15069"),"read-only local profile");
         Reject<IOException>(()=>Jounin.Profile(@"C:\P5\root",IPAddress.Any,69),"wildcard rejected");
@@ -198,6 +270,7 @@ class Tests {
         Plans();
         Recovery();
         ApComparison();
+        PanelAndAddress();
         LogCases();
         Forms();
         Transfer(512,true);

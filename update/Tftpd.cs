@@ -63,6 +63,7 @@ partial class Dashboard {
         exporting = true;
         layout.Enabled = false;
         lastFolder = null;
+        offlineZip = null;
         try {
             Print(online ? "Pobieranie ZIP Cudy i kontrola SHA-256..." : "Kontrola lokalnej paczki Cudy...");
             string path = await Task.Run(() => StockRecovery.Export(
@@ -72,7 +73,7 @@ partial class Dashboard {
             Print("Zapisano kopie R21 2.4.27. Niczego nie wyslano do routera.\r\n" + path +
                 "\r\n" + StockRecovery.BinSize + " B | SHA-256 " + StockRecovery.BinHash +
                 "\r\nSprawdzono zgodnosc z probka. Podpis ocenia urzadzenie. Przy Invalid signature przerwij.\r\n" +
-                "Uzyj Start i test Tftpd | ZIP lub recznie ustaw Current Directory przez Kopiuj folder TFTP.");
+                "Uzyj Start i test Tftpd lub recznie ustaw Current Directory przez Kopiuj folder TFTP.");
         } catch (Exception e) {
             if (!IsDisposed) Print("Brak nowego pliku recovery. " + e.Message +
                 (online ? "\r\nJesli pobieranie nie dziala, wybierz oryginalny ZIP z dysku." : ""));
