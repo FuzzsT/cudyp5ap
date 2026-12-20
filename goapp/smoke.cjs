@@ -47,7 +47,7 @@ async function main() {
       await page.locator('#compare').click();
       await page.waitForFunction(()=>document.querySelector('#comparison').textContent.includes('Różne obrazy'));
       assert.equal(await page.locator('#start').isDisabled(),true);
-      assert.match(await page.locator('#info').textContent,/ZWERYFIKOWANY \| luci/);
+      assert.match(await page.locator('#info').textContent(),/ZWERYFIKOWANY \| luci/);
       const [report]=await Promise.all([page.waitForEvent('download'),page.locator('#report').click()]);
       assert.equal(report.suggestedFilename(),'p5-image-report.json');
       const j=JSON.parse(fs.readFileSync(await report.path(),'utf8'));
