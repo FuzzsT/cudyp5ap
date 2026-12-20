@@ -1,14 +1,29 @@
 {
   "admin/system/p5-aio-update": {
-    "title": "P5 AIO Firmware Update",
-    "order": 85,
+    "title": "P5 LuCI Recovery",
+    "order": 69,
     "action": {
       "type": "view",
-      "path": "system/flash"
+      "path": "system/p5-aio"
     },
     "depends": {
       "acl": [
-        "luci-mod-system-flash"
+        "luci-mod-system-flash",
+        "p5-aio-board"
+      ]
+    }
+  },
+  "admin/network/p5-ap": {
+    "title": "P5 Access Point",
+    "order": 75,
+    "action": {
+      "type": "view",
+      "path": "network/p5-ap"
+    },
+    "depends": {
+      "acl": [
+        "p5-aio-board",
+        "p5-ap-config"
       ]
     }
   }
