@@ -2,18 +2,24 @@ set -eu
 fail() { echo "STOP: $*" >&2; exit 1; }
 board=$(cat /tmp/sysinfo/board_name) || fail board
 echo "Board: $board"
-[ "$board" = cudy,p5 ] || fail 'Expected OpenWrt cudy,p5. No OEM R21 or ubootmod support.'
-grep -qx "DISTRIB_ID='OpenWrt'" /etc/openwrt_release || fail 'Unrecognized OpenWrt distribution'
 grep -E 'DISTRIB_(RELEASE|TARGET)=' /etc/openwrt_release || true
 grep -E '"rootfs(_1)?"$' /proc/mtd || true
+case "$board" in
+ cudy,p5) ;;
+ cudy,p5-ubootmod) fail 'U-Boot mod: profil niezgodny z BIN dla dual.' ;;
+ R21|r21|cudy,r21) fail 'Wykryto R21. Ten BIN nie jest aktualizacja OEM.' ;;
+ *) fail 'Nie potwierdzono cudy,p5. Zatrzymano przed przeslaniem obrazu.' ;;
+esac
+grep -qx "DISTRIB_ID='OpenWrt'" /etc/openwrt_release || fail 'Nie rozpoznano dystrybucji OpenWrt'
 for slot in rootfs rootfs_1; do
-  count=$(grep -Ec "^mtd[0-9]+: 02400000 00020000 \"$slot\"$" /proc/mtd || true)
-  [ "$count" = 1 ] || fail "Expected one 36 MiB slot: $slot"
+  count=$(grep -Ec "^mtd[0-9]+:[[:space:]]+02400000[[:space:]]+00020000[[:space:]]+\"$slot\"[[:space:]]*$" /proc/mtd || true)
+  [ "$count" = 1 ] || fail "Brak jednoznacznego slotu 36 MiB: $slot"
 done
 [ -x /sbin/sysupgrade ] || fail sysupgrade
 /sbin/sysupgrade -h 2>&1 | grep -Eq '(^|[[:space:]])-T([[:space:],]|$)' || fail 'No sysupgrade -T'
 command -v sha256sum >/dev/null || fail sha256sum
 free=$(df -k /tmp | awk 'END {print $4}')
+echo "Wolne /tmp: $free KiB"
 [ "$free" -ge 32768 ] || fail 'Need 32 MiB free in /tmp'
 echo 'P5_DUAL_OK'
 if [ "$1" = check ]; then exit 0; fi
