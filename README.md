@@ -10,6 +10,7 @@ Experimental project targeting Cudy P5 EU V1.0. No hardware-validated flashable 
 - [Fresh Web Recovery build](https://github.com/FuzzsT/cudyp5ap/actions/runs/50647233149/artifacts/17374676865) – upstream commit `f9eb1c0627936c8cf33da6e466560b80da407636`, RAM ELF and separate bootloader candidate, backend and browser tests.
 - [Pinned upstream OpenWrt reference kit](https://github.com/FuzzsT/cudyp5ap/actions/runs/50647838425/artifacts/17375495570) – dual-slot LuCI sysupgrade, initramfs and factory UBI. It does not contain our new LuCI overlay.
 - [Source compilation including custom LuCI overlay](https://github.com/FuzzsT/cudyp5ap/actions/runs/50646772797) and [next build with all three formats](https://github.com/FuzzsT/cudyp5ap/actions/runs/50648001684).
+- [Original R21 CRC32/SHA-256 and unchanged trailer experiment](https://github.com/FuzzsT/cudyp5ap/actions/runs/50648628992/artifacts/17374804197) – report only, CRC32 `52EAB16B` before mutation and `B0C26764` after mutation; the Cudy signature was not established.
 - [No-write preflight and image tests](https://github.com/FuzzsT/cudyp5ap/actions/runs/50648001655).
 - [Release workflow](.github/workflows/p5-release.yml) builds all three components from source when a `p5-v*` tag is pushed. Artifacts are experimental. Public prerelease publication occurs only for a version tag or explicit publish input.
 
