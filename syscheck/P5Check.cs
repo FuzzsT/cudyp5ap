@@ -49,25 +49,44 @@ class P5Check {
             throw new Exception("Bledny IPv4");
         return ip;
     }
+    static string report;
+    static void Log(string message) {
+        Console.WriteLine(message);
+        if(report!=null) File.AppendAllText(report,message+Environment.NewLine);
+    }
     static void Test(string host,FileStream file) {
         string script;
         using(var r=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("check.sh")))
-            script=r.ReadToEnd().Replace("\r","");
+            script="exec 2>&1\n"+r.ReadToEnd().Replace("\r","");
         string shell="sh -c '"+script.Replace("'","'\\''")+"' p5 "+(file==null?"check":"test");
         string ssh=Path.Combine(Environment.SystemDirectory,"OpenSSH","ssh.exe");
         if(!File.Exists(ssh)) throw new Exception("Zainstaluj klienta OpenSSH Windows.");
         string args="-T -o ConnectTimeout=10 -o StrictHostKeyChecking=ask root@"+Host(host)+" \""+
             Regex.Replace(shell,@"(\\*)""",m=>m.Groups[1].Value+m.Groups[1].Value+"\\\"")+"\"";
         var config=new ProcessStartInfo(ssh,args){UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true};
+        if(file!=null) Check(file);
         using(var p=Process.Start(config)) {
             var output=p.StandardOutput.ReadToEndAsync();
-            if(file!=null) {Check(file);file.CopyTo(p.StandardInput.BaseStream);}
-            p.StandardInput.Close();
-            if(!p.WaitForExit(150000)) {p.Kill(); throw new Exception("Timeout SSH");}
+            var sender=System.Threading.Tasks.Task.Run(delegate {
+                using(var input=p.StandardInput.BaseStream) {
+                    if(file!=null) file.CopyTo(input);
+                }
+            });
+            if(!p.WaitForExit(150000)) {
+                p.Kill();
+                p.WaitForExit(5000);
+                throw new Exception("Timeout SSH (150 s), sprawdz polaczenie i wolne miejsce w /tmp.");
+            }
+            if(!output.Wait(5000)) throw new Exception("Brak konca raportu SSH.");
             string result=output.Result;
-            Console.WriteLine(result);
-            if(p.ExitCode!=0 || !result.Contains(file==null?"P5_DUAL_OK":"P5_IMAGE_TEST_OK"))
-                throw new Exception("Test SSH niezaliczony. Nie instaluj i nie wymuszaj aktualizacji.");
+            Log(result);
+            Log("SSH exit: "+p.ExitCode);
+            if(p.ExitCode==255) throw new Exception("Blad SSH. Sprawdz adres, port 22, klucz hosta i dostep root.");
+            string marker=file==null?"P5_DUAL_OK":"P5_IMAGE_TEST_OK";
+            if(p.ExitCode!=0 || !Array.Exists(result.Split('\n'),line=>line.Trim()==marker))
+                throw new Exception("Test niezaliczony. Sprawdz raport. Nie wymuszaj aktualizacji.");
+            try {if(!sender.Wait(5000)) throw new Exception("Timeout przesylania.");}
+            catch(AggregateException) {throw new Exception("Przerwany transfer SSH.");}
         }
     }
     static int Main(string[] args) {
@@ -82,13 +101,17 @@ class P5Check {
             string host=Console.ReadLine();
             if(String.IsNullOrEmpty(host)) return 0;
             Console.WriteLine("Sprawdz odcisk klucza SSH routera. Dwa polaczenia jako root.");
+            Host(host);
+            report=Path.Combine(root,"P5-report-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
+            Console.WriteLine("Raport: "+report);
+            Log(Name+" SHA256 "+Hash);
             Test(host,null);
             Console.Write("Wyslac BIN do /tmp i wykonac sysupgrade -T? Wpisz TEST: ");
             if(Console.ReadLine()!="TEST") return 0;
             using(var f=File.OpenRead(path)) Test(host,f);
             Console.WriteLine("Test obrazu OK. Bez zapisu NAND. To nie jest gwarancja uruchomienia.");
             return 0;
-        } catch(Exception e) {Console.Error.WriteLine("STOP: "+e.Message);return 1;}
+        } catch(Exception e) {Console.Error.WriteLine("STOP: "+e.Message);try {if(report!=null) File.AppendAllText(report,"STOP: "+e.Message+Environment.NewLine);} catch(IOException) {} catch(UnauthorizedAccessException) {}return 1;}
         finally {if(!ci && !Console.IsInputRedirected) {Console.WriteLine("ENTER");Console.ReadLine();}}
     }
 }
