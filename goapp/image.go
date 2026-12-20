@@ -40,6 +40,7 @@ type imageInfo struct {
 	CRC string
 	Trusted bool
 	Guide string
+	Inspection inspection
 }
 
 type image struct {
@@ -93,7 +94,7 @@ func makeImage(b []byte, entries []catalogEntry)(*image,error) {
 		var e error;b,e=unpackStock(b);if e!=nil{return nil,e}
 	}
 	info:=imageInfo{Kind:"unknown",Name:"",Size:len(b),SHA:digest(b),CRC:fmt.Sprintf("%08X",crc32.ChecksumIEEE(b)),
-		Guide:"Plik poza sprawdzonym katalogiem tego wydania. Nie przygotowano recovery ani TFTP."}
+		Guide:"Plik poza sprawdzonym katalogiem tego wydania. Nie przygotowano recovery ani TFTP.",Inspection:inspectImage(b)}
 	if len(b)==stockSize && info.SHA==stockSHA {
 		info.Kind="stock";info.Name=stockName;info.Trusted=true
 		info.Guide="Fabryczny R21. TFTP po RESET przywraca system Cudy; nie otwiera instalacji OpenWrt. Wybierz serwer tylko przy odzyskiwaniu fabrycznym."

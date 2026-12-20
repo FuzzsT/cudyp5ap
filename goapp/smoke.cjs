@@ -41,6 +41,24 @@ async function main() {
       }
     };
     const elf=find(path.join(root,'Web-Recovery'),'p5-ramtest-NOT-FOR-FLASH.elf');
+    if(process.argv.includes('--compare')){
+      await page.locator('summary').filter({hasText:'Porównaj z drugim obrazem'}).click();
+      await page.locator('#candidate').setInputFiles(elf);
+      await page.locator('#compare').click();
+      await page.waitForFunction(()=>document.querySelector('#comparison').textContent.includes('Różne obrazy'));
+      assert.equal(await page.locator('#start').isDisabled(),true);
+      assert.match(await page.locator('#info').textContent,/ZWERYFIKOWANY \| luci/);
+      const [report]=await Promise.all([page.waitForEvent('download'),page.locator('#report').click()]);
+      assert.equal(report.suggestedFilename(),'p5-image-report.json');
+      const j=JSON.parse(fs.readFileSync(await report.path(),'utf8'));
+      assert.equal(j.Image.SHA,hash(path.join(root,'Firmware/LuCI-ONLY/recovery.bin')));
+      assert.equal(j.Comparison.Candidate.SHA,hash(elf));
+      assert.equal(j.Comparison.Identical,false);
+      await page.locator('#candidate').setInputFiles(path.join(root,'Firmware/LuCI-ONLY/recovery.bin'));
+      await page.locator('#compare').click();
+      await page.waitForFunction(()=>document.querySelector('#comparison').textContent.includes('identyczne bajtowo'));
+      console.log('PASS browser: BIN comparison, JSON report, same-file result, unchanged TFTP selection');
+    }
     await page.locator('#file').setInputFiles(elf);
     await page.waitForFunction(()=>document.querySelector('#info').textContent.includes('ZWERYFIKOWANY | ram'));
     await page.locator('#confirm').check();

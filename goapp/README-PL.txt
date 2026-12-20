@@ -1,4 +1,4 @@
-Cudy P5 AIO Go 2.0 RC1
+Cudy P5 AIO Go 2.0 RC1.1
 ======================
 Eksperymentalne obrazy dla P5 EU V1.0, 256 MiB RAM, 128 MiB NAND, dwa sloty po 36 MiB.
 Kompilacje i testy na runnerach CI, brak potwierdzenia na Twoim fizycznym P5.
@@ -22,6 +22,17 @@ Plik recovery.bin utworzony z oryginalnego R21 2.4.27 działa tylko jako
 przywrócenie stock, jeśli urządzenie zaakceptuje oryginalny podpis. Program sprawdza
 oryginalny SHA-256 ZIP i BIN. Nie wytwarza podpisu producenta. Nie używaj ścieżki
 R21, aby zainstalować custom firmware.
+
+Porównanie działającego recovery z OpenWrt (bez flashowania)
+---------------------------------------------------------
+W głównym polu wybierz działający recovery.bin, a w sekcji Porównaj z drugim
+obrazem wybierz np. OpenWrt sysupgrade.bin. Program porówna rozmiar, SHA-256,
+CRC32, rozpoznane nagłówki, pierwszą różnicę oraz wspólny początek i koniec.
+Eksportuj raport JSON i udostępnij go tylko osobie, która prowadzi diagnostykę.
+Raport nie zawiera surowych bajtów, kopii NAND, ścieżek lokalnych ani logów.
+Porównanie nigdy nie zapisuje obrazu, nie zmienia pliku TFTP i nie potwierdza
+podpisu producenta. Nieznany obraz pozostaje zablokowany dla TFTP.
+Jeśli główny obraz jest identyczny z przypiętym R21 2.4.27, program go rozpozna.
 
 Ścieżka do custom firmware z R21
 --------------------------------

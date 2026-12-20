@@ -24,6 +24,7 @@ var page string
 
 type report struct {
 	Image *imageInfo
+	Comparison *comparisonReport
 	Running bool
 	Status string
 	Done,Total int
@@ -50,7 +51,7 @@ func(a *app)snapshot()report{
 func(a *app)selectImage(i *image)error{
 	a.mu.Lock();defer a.mu.Unlock()
 	if a.state.Running{return errors.New("Zakończ sesję TFTP")}
-	a.current=i;a.state.Image=&i.info;a.state.Done=0;a.state.Total=i.info.Size;a.state.Log=nil
+	a.current=i;a.state.Image=&i.info;a.state.Comparison=nil;a.state.Done=0;a.state.Total=i.info.Size;a.state.Log=nil
 	a.state.Status=i.info.Guide
 	return nil
 }
@@ -85,13 +86,31 @@ func (a *app) handler(host,prefix string)http.Handler{
 	mux.HandleFunc("GET "+prefix+"/status",func(w http.ResponseWriter,r *http.Request){respond(w,a.snapshot())})
 	mux.HandleFunc("GET "+prefix+"/nics",func(w http.ResponseWriter,r *http.Request){n,e:=interfaces();if e!=nil{problem(w,e);return};respond(w,n)})
 	mux.HandleFunc("POST "+prefix+"/clear",func(w http.ResponseWriter,r *http.Request){
-		a.mu.Lock();defer a.mu.Unlock();if a.state.Running{problem(w,errors.New("Zakończ sesję TFTP"));return};a.current=nil;a.state.Image=nil;a.state.Total=0;a.state.Done=0;a.state.Status="Wybierz plik";a.state.Log=nil;respond(w,a.state)
+		a.mu.Lock();defer a.mu.Unlock();if a.state.Running{problem(w,errors.New("Zakończ sesję TFTP"));return};a.current=nil;a.state.Image=nil;a.state.Comparison=nil;a.state.Total=0;a.state.Done=0;a.state.Status="Wybierz plik";a.state.Log=nil;respond(w,a.state)
 	})
 	mux.HandleFunc("POST "+prefix+"/select",func(w http.ResponseWriter,r *http.Request){
 		b,e:=readLimited(http.MaxBytesReader(w,r.Body,maxImage),maxImage)
 		if e!=nil{problem(w,e);return}
 		i,e:=makeImage(b,a.catalog);if e==nil{e=a.selectImage(i)}
 		if e!=nil{problem(w,e);return};respond(w,i.info)
+	})
+	mux.HandleFunc("POST "+prefix+"/compare",func(w http.ResponseWriter,r *http.Request){
+		a.mu.Lock();ref:=a.current;running:=a.state.Running;a.mu.Unlock()
+		if ref==nil||running{problem(w,errors.New("Najpierw wybierz obraz referencyjny; zakończ transfer TFTP"));return}
+		b,e:=readLimited(http.MaxBytesReader(w,r.Body,maxImage),maxImage)
+		if e!=nil{problem(w,e);return}
+		candidate,e:=makeImage(b,a.catalog);if e!=nil{problem(w,e);return}
+		result:=compareImages(ref,candidate)
+		a.mu.Lock();defer a.mu.Unlock()
+		if a.current!=ref||a.state.Running{problem(w,errors.New("Obraz referencyjny lub stan sesji zmienił się"));return}
+		a.state.Comparison=&result
+		respond(w,result)
+	})
+	mux.HandleFunc("GET "+prefix+"/report",func(w http.ResponseWriter,r *http.Request){
+		a.mu.Lock();i:=a.state.Image;comp:=a.state.Comparison;a.mu.Unlock()
+		if i==nil{problem(w,errors.New("Wybierz obraz do analizy"));return}
+		w.Header().Set("Content-Type","application/json; charset=utf-8");w.Header().Set("Content-Disposition","attachment; filename=p5-image-report.json")
+		enc:=json.NewEncoder(w);enc.SetIndent("","  ");_ = enc.Encode(struct{Image *imageInfo; Comparison *comparisonReport}{i,comp})
 	})
 	mux.HandleFunc("GET "+prefix+"/prepare",func(w http.ResponseWriter,r *http.Request){
 		a.mu.Lock();i:=a.current;a.mu.Unlock()
@@ -138,7 +157,7 @@ func main(){
 	a:=&app{catalog:cat,exit:stop,state:report{Status:"Wybierz plik z paczki lub oryginalny R21."}}
 	server:=&http.Server{Handler:a.handler(host,prefix),ReadHeaderTimeout:5*time.Second,IdleTimeout:30*time.Second}
 	go func(){if e:=server.Serve(l);e!=nil&&!errors.Is(e,http.ErrServerClosed){log.Print(e);stop()}}()
-	url:="http://"+host+prefix+"/";fmt.Println("Cudy P5 AIO Go 2.0 RC1 | panel lokalny\n"+url+"\nZamknij przez przycisk Zakończ lub Ctrl+C.")
+	url:="http://"+host+prefix+"/";fmt.Println("Cudy P5 AIO Go 2.0 RC1.1 | panel lokalny\n"+url+"\nZamknij przez przycisk Zakończ lub Ctrl+C.")
 	if len(os.Args)==2{
 		if f,e:=os.Open(os.Args[1]);e==nil{b,err:=readLimited(f,maxImage);f.Close();if err==nil{if i,err:=makeImage(b,cat);err==nil{_ = a.selectImage(i)}else{a.log(err.Error(),-1)}}}
 	}

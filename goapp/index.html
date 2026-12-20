@@ -13,13 +13,19 @@ progress{width:100%;height:13px;accent-color:var(--accent);margin-top:12px}code{
 @media(max-width:550px){main{padding:18px 12px}header{align-items:flex-start}h1{font-size:23px}section,details{padding:15px}.row>*{min-width:100%}}
 </style></head>
 <body><main>
-<header><div><h1>Cudy P5 Recovery AIO</h1><p>Go 2.0 RC1 · Ekran lokalny · P5 EU V1.0</p></div><button id="exit">Zakończ</button></header>
+<header><div><h1>Cudy P5 Recovery AIO</h1><p>Go 2.0 RC1.1 · Ekran lokalny · P5 EU V1.0</p></div><button id="exit">Zakończ</button></header>
 <section><h2>1. Wybierz firmware lub Web Recovery</h2>
 <p>Wybierz BIN, ZIP R21, ELF, ITB lub UBI z paczki. Plik pozostaje na tym komputerze.</p>
 <input id="file" type="file" accept=".bin,.zip,.elf,.itb,.ubi,.mbn">
 <div class="row"><button id="select" class="primary">Sprawdź plik</button><a id="save" class="button disabled" href="prepare" download>Zapisz przygotowany plik</a></div>
 <pre id="info">Brak pliku. Z katalogu paczki wybierz obraz odpowiadający zastosowaniu.</pre>
 <p class="warning">Fabryczny R21 zgłasza Invalid signature dla obcych obrazów. Custom sysupgrade nie należy do TFTP po RESET.</p>
+<details style="margin-top:16px"><summary>Porównaj z drugim obrazem / raport BIN</summary>
+<p>Najpierw wybierz działający fabryczny recovery w głównym polu. Poniżej wybierz obraz do porównania (np. OpenWrt sysupgrade). Analiza jest tylko do odczytu i nie zmienia wybranego pliku TFTP.</p>
+<input id="candidate" type="file" accept=".bin,.zip,.elf,.itb,.ubi,.mbn">
+<div class="row"><button id="compare" disabled>Porównaj obrazy</button><a id="report" class="button disabled" href="report" download>Eksportuj raport JSON</a></div>
+<pre id="comparison">Brak porównania. Raport nie zawiera surowych danych firmware.</pre>
+</details>
 </section>
 <section><h2>2. Serwer TFTP i połączenie</h2>
 <p>Podłącz wyłącznie LAN routera bezpośrednio do komputera. Najpierw włącz P5 i wybierz aktywny Ethernet. Program może dodać tymczasowe 192.168.1.88/24 na 10 minut. Jeśli nie ma uprawnień, uruchom START-ADMIN.cmd.</p>
@@ -69,14 +75,26 @@ function controls(){
  let run=!!(state&&state.Running);
  el('select').disabled=run||busy;el('file').disabled=run||busy;el('nic').disabled=run;el('refresh').disabled=run;el('confirm').disabled=run;
  el('start').disabled=run||busy||!selected||!selected.Trusted||!['stock','ram'].includes(selected.Kind)||!el('confirm').checked||!el('nic').value;
+ el('candidate').disabled=run||busy||!selected;el('compare').disabled=run||busy||!selected||!el('candidate').files[0];el('report').classList.toggle('disabled',!selected||busy);
  el('stop').disabled=!run;el('save').classList.toggle('disabled',!selected||!selected.Trusted||busy);
 }
 function display(i){
  if(!i){return}selected=i;el('info').textContent=(i.Trusted?'ZWERYFIKOWANY':'NIEZWERYFIKOWANY')+' | '+i.Kind+'\n'+i.Size+' B  •  CRC32 '+i.CRC+'\nSHA-256 '+i.SHA+'\n'+i.Guide+(i.Name?'\nNazwa pliku: '+i.Name:'');
+ if(i.Inspection){el('info').textContent+='\nFormat: '+i.Inspection.Format+(i.Inspection.OpenWrtControl?' | '+i.Inspection.OpenWrtControl:'');}
  el('start').textContent=i.Kind==='ram'?'Start TFTP RAM (UART)':i.Kind==='stock'?'Start TFTP fabryczny R21':'Start TFTP';controls();
 }
 async function refresh(){try{const n=await request('nics');const old=el('nic').value;el('nic').replaceChildren();let empty=new Option('Wybierz kartę Ethernet','');el('nic').append(empty);for(const x of n)el('nic').append(new Option(x.Name+' | '+(x.Addresses||'brak IPv4'),x.Index));if(n.some(x=>String(x.Index)===old))el('nic').value=old;else if(n.length===1)el('nic').value=n[0].Index;controls()}catch(e){err(e.message)}}
-async function poll(){try{state=await request('status');if(state.Image)display(state.Image);el('status').textContent=state.Status;el('progress').max=Math.max(1,state.Total);el('progress').value=state.Done;el('bytes').textContent=state.Done+' / '+state.Total+' B';el('log').textContent=(state.Log||[]).join('\n')||'Brak zdarzeń.';controls()}catch(e){err('Panel lokalny nie odpowiada: '+e.message)}}
+function displayComparison(c){
+ if(!c){el('comparison').textContent='Brak porównania. Raport nie zawiera surowych danych firmware.';return;}
+ const describe=i=>i.Kind+' | '+i.Inspection.Format+' | '+i.Size+' B\nSHA-256 '+i.SHA+'\nCRC32 '+i.CRC;
+ el('comparison').textContent='REFERENCYJNY\n'+describe(c.Reference)+'\n\nPORÓWNYWANY\n'+describe(c.Candidate)+'\n\nRóżnica rozmiaru: '+c.SizeDelta+' B\nWspólny początek: '+c.CommonPrefix+' B; wspólny koniec: '+c.CommonSuffix+' B\n'+c.Conclusion;
+}
+el('candidate').onchange=controls;
+el('compare').onclick=async()=>{if(!selected||!el('candidate').files[0])return;busy=true;controls();err('');try{
+ const c=await request('compare',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:el('candidate').files[0]});
+ displayComparison(c);await poll();
+}catch(e){err(e.message)}finally{busy=false;controls()}};
+async function poll(){try{state=await request('status');if(state.Image)display(state.Image);else selected=null;displayComparison(state.Comparison);el('status').textContent=state.Status;el('progress').max=Math.max(1,state.Total);el('progress').value=state.Done;el('bytes').textContent=state.Done+' / '+state.Total+' B';el('log').textContent=(state.Log||[]).join('\n')||'Brak zdarzeń.';controls()}catch(e){err('Panel lokalny nie odpowiada: '+e.message)}}
 el('select').onclick=async()=>{let file=el('file').files[0];if(!file)return err('Wybierz plik.');busy=true;err('');controls();try{await json('clear',{});selected=null;el('info').textContent='Sprawdzam…';const i=await request('select',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});display(i);el('confirm').checked=false;await poll()}catch(e){selected=null;el('info').textContent='STOP: '+e.message;err(e.message)}finally{busy=false;controls()}};
 el('file').onchange=()=>{el('confirm').checked=false;if(el('file').files[0])el('select').click();controls()};
 el('confirm').onchange=controls;el('nic').onchange=controls;el('refresh').onclick=refresh;

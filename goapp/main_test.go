@@ -68,7 +68,7 @@ func TestActualStock(t *testing.T){
 	p:=os.Getenv("P5_TEST_R21");if p==""{t.Skip("no real stock fixture")}
 	b,e:=os.ReadFile(p);if e!=nil{t.Fatal(e)}
 	i,e:=makeImage(b,nil);if e!=nil||i.info.Kind!="stock"||!tftpEligible(i){t.Fatal(e)}
-	transferTest(t,i.data,false);i.data[len(i.data)-1]^=1;i,e=makeImage(i.data,nil);if e!=nil||i.info.Trusted{t.Fatal("mutation accepted")}
+	transferTest(t,i.data,false);original:=i;changed:=append([]byte(nil),i.data...);changed[len(changed)-1]^=1;i,e=makeImage(changed,nil);if e!=nil||i.info.Trusted{t.Fatal("mutation accepted")};r:=compareImages(original,i);if r.Identical||r.CommonPrefix!=stockSize-1||r.FirstDifference!=stockSize-1||!r.Reference.Trusted||r.Candidate.Trusted{t.Fatal(r)}
 }
 func TestHTTPBoundary(t *testing.T){
 	a:=&app{state:report{Status:"ready"}}
