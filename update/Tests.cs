@@ -32,7 +32,63 @@ class Tests {
             Check(job.Wait(3000),"UDP loopback "+size);
         }
     }
-    static void Main(){
+    static void Reject<T>(Action action,string label) where T:Exception {
+        try { action(); } catch(T) { Check(true,label); return; }
+        throw new Exception("Allowed invalid input: "+label);
+    }
+    static void Plans(){
+        const string gw="192.168.1.1",mask="255.255.255.0",lo="192.168.1.100",hi="192.168.1.200",pc="192.168.1.129";
+        Check(ApPlan.Create(gw,mask,lo,hi,"192.168.1.2",pc).Contains("http://192.168.1.2/"),"AP plan /24");
+        Check(ApPlan.Create("10.0.5.1","255.255.254.0","10.0.4.10","10.0.4.240","10.0.4.255","10.0.4.20").Contains("10.0.4.0"),"AP plan /23");
+        foreach(var ap in new[]{gw,lo,hi,"192.168.1.150","192.168.1.0","192.168.1.255","192.168.2.2","192.168.1.02","192.168.1.2/","8.8.8.8","::1",""}) {
+            Reject<ArgumentException>(()=>ApPlan.Create(gw,mask,lo,hi,ap,pc),"reject AP "+ap);
+        }
+        Reject<ArgumentException>(()=>ApPlan.Create(gw,mask,lo,hi,"192.168.1.5","192.168.1.5"),"PC collision");
+        Reject<ArgumentException>(()=>ApPlan.Create(gw,mask,hi,lo,"192.168.1.2",pc),"reversed pool");
+        Reject<ArgumentException>(()=>ApPlan.Create(gw,mask,gw,hi,"192.168.1.2",pc),"gateway in pool");
+        foreach(var m in new[]{"0.0.0.0","255.0.255.0","255.255.255.254","255.255.255.255","255.0.0.0"})
+            Reject<ArgumentException>(()=>ApPlan.Create(gw,m,lo,hi,"192.168.1.2",pc),"mask "+m);
+    }
+    static void Recovery(){
+        Check(StockRecovery.ValidHost(new Uri(StockRecovery.Url)),"R21 vendor HTTPS");
+        foreach (var url in new[]{"http://www.cudy.com/x","https://www.cudy.com.example.org/x","https://example.org@www.cudy.com/x","https://www.cudy.com:8443/x"})
+            Check(!StockRecovery.ValidHost(new Uri(url)),"refuse redirect "+url);
+        Check(Checks.Match(StockRecovery.BinHash,"Stock").Contains("R21"),"stock identification");
+        Check(Checks.Match(StockRecovery.ZipHash,"Mod").Contains("BLOCK"),"stock ZIP mod layout");
+        Reject<InvalidDataException>(()=>StockRecovery.ReadExact(new MemoryStream(new byte[5]),6),"download truncated");
+        Reject<InvalidDataException>(()=>StockRecovery.ReadExact(new MemoryStream(new byte[7]),6),"download too large");
+        string dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
+        try{
+            string fake=Path.Combine(dir,"recovery.bin");
+            foreach(int size in new[]{1,16374010,StockRecovery.ZipSize,StockRecovery.BinSize}) {
+                using(var f=File.Create(fake)) f.SetLength(size);
+                Reject<InvalidDataException>(()=>StockRecovery.Local(fake),"reject wrong input "+size);
+            }
+            Reject<InvalidDataException>(()=>StockRecovery.Export(new byte[StockRecovery.BinSize],dir),"recheck before writing");
+            Check(Directory.GetDirectories(dir).Length==0 && Directory.GetFiles(dir).Length==1,"failed export leaves no folder");
+        }finally{Directory.Delete(dir,true);}
+    }
+    static void RealPackage(){
+        string dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
+        try{
+            byte[] data=StockRecovery.Download();
+            Check(data.Length==StockRecovery.BinSize,"pinned Cudy ZIP and inner BIN SHA-256");
+            string output=StockRecovery.Export(data,dir);
+            var folder=Path.GetDirectoryName(output);
+            Check(Path.GetFileName(output)=="recovery.bin" && Directory.GetFileSystemEntries(folder).Length==1,"isolated TFTP folder");
+            Check(StockRecovery.Local(output).Length==StockRecovery.BinSize,"reopened stock file "+StockRecovery.BinHash);
+            string again=StockRecovery.Export(data,dir);
+            Check(output!=again && File.Exists(output),"no overwrite");
+            data[data.Length-1]^=1;
+            Reject<InvalidDataException>(()=>StockRecovery.Export(data,dir),"one-byte change rejected");
+            Check(Directory.GetDirectories(dir).Length==2,"no partial output");
+        }finally{Directory.Delete(dir,true);}
+    }
+    [STAThread] static void Main(string[] args){
+        if (args.Length==1 && args[0]=="--check-r21") { RealPackage(); return; }
+        Plans();
+        Recovery();
+        using(var form=new Dashboard(new string[0])) Check(form.Text.Contains("1.6.0"),"construct Windows dashboard");
         Transfer(512,true);
         Transfer(428652,false);
         Check(Ram.Crc(Encoding.ASCII.GetBytes("123456789"))=="CBF43926","RAM CRC");

@@ -24,6 +24,13 @@ jobs:
         run: ./update/build.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: Cudy-P5-AIO-v1.5.0-Windows
+          name: Cudy-P5-AIO-v1.6.0-Windows
           path: update/dist/
           if-no-files-found: error
+      - name: Check vendor R21 download and local export without publishing firmware
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          & .\update\Tests-x64.exe --check-r21
+          if ($LASTEXITCODE) { throw 'R21 download or export verification failed' }
