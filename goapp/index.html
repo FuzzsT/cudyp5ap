@@ -13,7 +13,7 @@ progress{width:100%;height:13px;accent-color:var(--accent);margin-top:12px}code{
 @media(max-width:550px){main{padding:18px 12px}header{align-items:flex-start}h1{font-size:23px}section,details{padding:15px}.row>*{min-width:100%}}
 </style></head>
 <body><main>
-<header><div><h1>Cudy P5 Recovery AIO</h1><p>Go 2.0 RC1.2 · Ekran lokalny · P5 EU V1.0</p></div><button id="exit">Zakończ</button></header>
+<header><div><h1>Cudy P5 Recovery AIO</h1><p>Go 2.1 RC3 · Ekran lokalny · P5 EU V1.0</p></div><button id="exit">Zakończ</button></header>
 <section><h2>1. Wybierz firmware lub Web Recovery</h2>
 <p>Wybierz BIN, ZIP R21, ELF, ITB lub UBI z paczki albo własny, wcześniej sprawdzony fabryczny BIN Cudy. Plik pozostaje na tym komputerze.</p>
 <input id="file" type="file" accept=".bin,.zip,.elf,.itb,.ubi,.mbn">
@@ -41,7 +41,20 @@ progress{width:100%;height:13px;accent-color:var(--accent);margin-top:12px}code{
 <progress id="progress" max="1" value="0"></progress>
 <div id="status">Oczekiwanie</div><div class="muted" id="bytes"></div><pre id="log">Historia sesji</pre><p id="error" role="status"></p>
 </section>
-<details open><summary>3. Instalacja custom OpenWrt z fabrycznego R21</summary>
+<section><h2>3. UART / tftpboot ELF</h2>
+<p>Podłącz adapter USB–TTL 3,3 V (GND, TX↔RX; nie podłączaj VCC). Parametry 115200, 8N1. Podłącz LAN, wybierz ELF z paczki i uruchom TFTP RAM. Zatrzymaj autoboot w konsoli.</p>
+<div class="row"><select id="com" aria-label="Port COM"></select><button id="comrefresh">Odśwież COM</button><button id="comconnect">Połącz UART</button><button id="comdisconnect" disabled>Rozłącz</button></div>
+<p id="comstatus" role="status">UART rozłączony.</p>
+<pre id="seriallog" style="min-height:180px;max-height:300px">Brak danych UART.</pre>
+<div class="row" style="margin-top:10px"><input id="serialcommand" placeholder="Pojedyncze polecenie U-Boot" aria-label="Polecenie UART"><button id="serialsend" disabled>Wyślij Enter</button><button id="serialbreak" disabled>Przerwij autoboot (spacja)</button></div>
+<hr><h2>Kreator rozruchu ELF w RAM</h2>
+<p id="bootexpect">Wybierz zweryfikowany ELF Web Recovery.</p>
+<pre id="bootsteps">Kolejne polecenia pojawią się po wybraniu ELF.</pre>
+<label><input id="promptconfirm" type="checkbox">Potwierdzam, że widzę gotowy prompt U-Boot i poprzednie polecenie zakończyło się poprawnie.</label>
+<div class="row" style="margin-top:10px"><button id="bootnext" class="primary" disabled>Wyślij następny krok</button><button id="bootreset">Zresetuj kreator</button></div>
+<p id="bootstatus" role="status">Kreator nie zapisuje NAND. Przed rozruchem sprawdza ACK TFTP, liczbę bajtów i CRC32 z konsoli.</p>
+</section>
+<details><summary>4. Instalacja custom OpenWrt z fabrycznego R21</summary>
 <p>W pierwszej kolejności użyj pliku <code>p5-ramtest-NOT-FOR-FLASH.elf</code> z Web Recovery i wybierz Start TFTP. Zatrzymaj fabryczny U-Boot w konsoli UART 115200. Nie przemianowuj obrazu ELF.</p>
 <pre id="uart">setenv ethact eth1
 setenv ipaddr 192.168.1.1
@@ -54,6 +67,16 @@ crc32 0x44000000 &#36;{filesize}</pre>
 <p>Porównaj liczbę bajtów i CRC32 z aplikacją. Tylko po zgodności wykonaj <code>setenv autostart yes</code> i <code>bootelf -s 0x44000000</code>. Zapis ustawień U-Boot w NAND jest zbędny.</p>
 <p>Otwórz Web Recovery na 192.168.1.1, wykonaj kopie NAND oraz partycji i wybierz Boot / Flash OpenWrt → Initramfs. Wybierz plik ITB dla <code>cudy_p5</code>. Po uruchomieniu LuCI użyj dołączonego testu zgodności oraz obrazu z LuCI-ONLY. Utrzymuj dostęp przez UART i stabilne zasilanie.</p>
 <p>Pełny opis znajduje się w README-PL.txt. Nie wymuszaj niezgodnego obrazu lub zapisu bootloadera.</p>
+</details>
+<details><summary>Edytor firmware (kopia robocza HEX)</summary>
+<p>Sprawdź bajty oryginalnego obrazu. Zmiany o tej samej długości zostaną zapisane tylko w osobnej kopii. Edytor nie przebudowuje FIT/UBI, nie podpisuje i nie zapisuje NAND.</p>
+<div class="row"><input id="hexoffset" value="0x0" aria-label="Offset HEX lub dziesiętny"><button id="hexread" disabled>Odczytaj 128 bajtów</button></div>
+<pre id="hexout">Wybierz obraz.</pre>
+<label for="patches">Zmiany — jedna na linię: offset: oryginalne HEX -> nowe HEX</label>
+<textarea id="patches" style="width:100%;height:100px;background:#101b23;color:var(--fg);border:1px solid var(--line);border-radius:7px;font:13px monospace" placeholder="0x10: AABB -> CCDD"></textarea>
+<div class="row"><button id="editapply" disabled>Utwórz kopię roboczą</button><a id="editdownload" class="button disabled" href="edited" download>Pobierz zmodyfikowany BIN</a><a id="editreport" class="button disabled" href="edit-report" download>Raport zmian JSON</a></div>
+<pre id="editout">Kopia robocza nie jest plikiem gotowym do flashowania.</pre>
+<p>Do wysłania obrazu do działającego OpenWrt możesz użyć narzędzia SEND-OPENWRT.cmd z katalogu Windows. Wysyła przez SCP do /tmp i opcjonalnie wykonuje sysupgrade -T bez flashowania.</p>
 </details>
 <details><summary>Plan AP i test panelu</summary>
 <p>Ustal adres zarządzania AP przed wyłączeniem DHCP. Formularz sprawdza adresację IPv4; nie może wykryć wszystkich statycznych urządzeń ani rezerwacji.</p>
@@ -73,7 +96,7 @@ crc32 0x44000000 &#36;{filesize}</pre>
 </details>
 </main><script>
 const el=id=>document.getElementById(id);
-let selected=null, busy=false, state=null;
+let selected=null, busy=false, state=null; let uartState=null, bootPlan=null, uartBusy=false, editReady=false, editBusy=false;
 function err(v){el('error').textContent=v?String(v):''}
 async function request(path,opts){const r=await fetch(path,opts);const body=await r.json();if(!r.ok||body.error)throw new Error(body.error||r.status);return body}
 function json(path,data){return request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})}
@@ -102,10 +125,11 @@ function controls(){
  el('start-reason').textContent=run?'Sesja TFTP działa lub jest przygotowywana.':busy?'Przetwarzanie…':blockedReason();
  el('start').textContent=transferMode()==='ram'?'Start TFTP RAM (UART)':transferMode()==='stock-local'?'Start TFTP własny BIN':transferMode()==='stock'?'Start TFTP fabryczny R21':'Start TFTP';
  el('candidate').disabled=run||busy||!selected;el('compare').disabled=run||busy||!selected||!el('candidate').files[0];el('report').classList.toggle('disabled',!selected||busy);
+ el('hexread').disabled=run||busy||!selected||editBusy;el('editapply').disabled=run||busy||!selected||editBusy;el('editdownload').classList.toggle('disabled',!editReady||busy||editBusy);el('editreport').classList.toggle('disabled',!editReady||busy||editBusy);
  el('stop').disabled=!run;el('save').classList.toggle('disabled',!selected||!selected.Trusted||busy);
 }
 function display(i){
- if(!i){return}if(!selected||selected.SHA!==i.SHA)el('local-confirm').checked=false;selected=i;el('info').textContent=(i.Trusted?'ZWERYFIKOWANY':'NIEZWERYFIKOWANY')+' | '+i.Kind+'\n'+i.Size+' B  •  CRC32 '+i.CRC+'\nSHA-256 '+i.SHA+'\n'+i.Guide+(i.Name?'\nNazwa pliku: '+i.Name:'');
+ if(!i){return}if(!selected||selected.SHA!==i.SHA){el('local-confirm').checked=false;editReady=false;el('editout').textContent='Kopia robocza nie jest plikiem gotowym do flashowania.';el('hexout').textContent='Wpisz offset i odczytaj bajty.';el('patches').value='';bootPlan=null;}selected=i;el('info').textContent=(i.Trusted?'ZWERYFIKOWANY':'NIEZWERYFIKOWANY')+' | '+i.Kind+'\n'+i.Size+' B  •  CRC32 '+i.CRC+'\nSHA-256 '+i.SHA+'\n'+i.Guide+(i.Name?'\nNazwa pliku: '+i.Name:'');
  if(i.Inspection){el('info').textContent+='\nFormat: '+i.Inspection.Format+(i.Inspection.OpenWrtControl?' | '+i.Inspection.OpenWrtControl:'');}
  controls();
 }
@@ -120,7 +144,7 @@ el('compare').onclick=async()=>{if(!selected||!el('candidate').files[0])return;b
  const c=await request('compare',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:el('candidate').files[0]});
  displayComparison(c);await poll();
 }catch(e){err(e.message)}finally{busy=false;controls()}};
-async function poll(){try{state=await request('status');if(state.Image)display(state.Image);else selected=null;displayComparison(state.Comparison);el('status').textContent=state.Status;el('progress').max=Math.max(1,state.Total);el('progress').value=state.Done;el('bytes').textContent=state.Done+' / '+state.Total+' B';el('log').textContent=(state.Log||[]).join('\n')||'Brak zdarzeń.';controls()}catch(e){err('Panel lokalny nie odpowiada: '+e.message)}}
+async function poll(){try{state=await request('status');if(state.Image)display(state.Image);else{selected=null;editReady=false;bootPlan=null;}displayComparison(state.Comparison);el('status').textContent=state.Status;el('progress').max=Math.max(1,state.Total);el('progress').value=state.Done;el('bytes').textContent=state.Done+' / '+state.Total+' B';el('log').textContent=(state.Log||[]).join('\n')||'Brak zdarzeń.';controls()}catch(e){err('Panel lokalny nie odpowiada: '+e.message)}}
 el('select').onclick=async()=>{let file=el('file').files[0];if(!file)return err('Wybierz plik.');busy=true;err('');controls();try{await json('clear',{});selected=null;el('info').textContent='Sprawdzam…';const i=await request('select',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});display(i);el('confirm').checked=false;await poll()}catch(e){selected=null;el('info').textContent='STOP: '+e.message;err(e.message)}finally{busy=false;controls()}};
 el('file').onchange=()=>{el('confirm').checked=false;el('local-confirm').checked=false;if(el('file').files[0])el('select').click();controls()};
 el('local-confirm').onchange=controls;el('confirm').onchange=controls;el('nic').onchange=controls;el('refresh').onclick=refresh;
@@ -141,5 +165,58 @@ el('plan').onclick=()=>{try{let [g,m,l,h,p]=['gw','mask','lo','hi','ap'].map(x=>
 }catch(e){el('apout').textContent='STOP: '+e.message}}
 el('probe').onclick=async()=>{try{let v=await json('panel',{IP:el('ap').value});el('apout').textContent+='\n'+v.message}catch(e){el('apout').textContent+='\nHTTP: '+e.message}};
 el('analyse').onclick=()=>{const t=el('loginput').value.slice(0,200000),f=[];if(/invalid signature|signature.*(invalid|fail|error)/i.test(t))f.push('Błąd podpisu — firmware niezaakceptowany. Stock R21 wymaga fabrycznego obrazu lub rozruchu RAM przez UART.');if(/nand layout mismatch/i.test(t))f.push('Niezgodny układ NAND — wybierz profil zgodny z urządzeniem.');if(/RRQ|read request/i.test(t))f.push('W logu jest żądanie odczytu TFTP.');if(/ack|transfer complete|bytes transferred/i.test(t))f.push('Wystąpiły zdarzenia transferu; nie potwierdzają zapisu ani rozruchu.');if(/timed out|timeout|retry/i.test(t))f.push('Wykryto timeout/retry. Sprawdź kabel, adapter, zaporę i nazwę pliku.');el('diagnosis').textContent=f.join('\n')||'Brak rozpoznanych zdarzeń.'};
-refresh();poll();setInterval(poll,900);
+
+function uartControls(){
+ const up=!!(uartState&&uartState.Connected);
+ el('com').disabled=up||uartBusy;el('comrefresh').disabled=up||uartBusy;el('comconnect').disabled=up||uartBusy||!el('com').value;
+ for(const id of ['comdisconnect','serialsend','serialbreak'])el(id).disabled=!up||uartBusy;
+ let n=uartState?uartState.Next:0,p=bootPlan,ready=p&&n<p.Commands.length&&(n<=6?p.Ready:p.Transferred);
+ el('bootnext').disabled=!up||uartBusy||!ready||!el('promptconfirm').checked;
+ el('bootreset').disabled=uartBusy;
+ if(p){
+  el('bootexpect').textContent='ELF '+p.Size+' B | oczekiwany CRC32 '+p.CRC+(p.Ready?' | TFTP GOTOWE':p.Transferred?' | ACK odebrany':' | uruchom TFTP RAM');
+  el('bootsteps').textContent=p.Commands.map((c,i)=>(i<n?' ✓ ':i===n?' > ':'   ')+c).join('\n');
+  el('bootnext').textContent=n<p.Commands.length?'Wyślij: '+p.Commands[n]:'Kreator zakończony';
+ }else{el('bootexpect').textContent='Wybierz zweryfikowany ELF Web Recovery.';el('bootsteps').textContent='Kolejne polecenia pojawią się po wybraniu ELF.'}
+}
+async function comRefresh(){
+ try{const p=await request('uart/ports'),old=el('com').value;el('com').replaceChildren(new Option(p.length?'Wybierz port COM':'Nie wykryto portu COM',''));for(const name of p)el('com').append(new Option(name,name));if(p.includes(old))el('com').value=old;else if(p.length===1)el('com').value=p[0];uartControls()}catch(e){el('comstatus').textContent=e.message}
+}
+async function uartPoll(){
+ try{uartState=await request('uart/status');const log=el('seriallog'),atEnd=log.scrollTop+log.clientHeight>=log.scrollHeight-20;
+  const text=uartState.Log||'Brak danych UART.';
+  if(log.textContent!==text){log.textContent=text;if(atEnd)log.scrollTop=log.scrollHeight}
+  el('comstatus').textContent=uartState.Connected?'Połączono '+uartState.Port+' / 115200 8N1':uartState.Error?'UART: '+uartState.Error:'UART rozłączony.';
+  if(selected&&selected.Trusted&&selected.Kind==='ram'){try{bootPlan=await request('uart/plan');if(!selected||selected.SHA!==bootPlan.SHA)bootPlan=null}catch(e){bootPlan=null}}
+  else bootPlan=null;
+  uartControls();
+ }catch(e){el('comstatus').textContent=e.message}
+}
+async function uartAction(path,payload,out){
+ uartBusy=true;uartControls();try{await json(path,payload);if(out)el(out).textContent='Polecenie przyjęte. Sprawdź odpowiedź routera.';await uartPoll()}catch(e){el(out||'comstatus').textContent='STOP: '+e.message}finally{uartBusy=false;uartControls()}
+}
+el('com').onchange=uartControls;el('comrefresh').onclick=comRefresh;
+el('comconnect').onclick=()=>uartAction('uart/connect',{Port:el('com').value});
+el('comdisconnect').onclick=()=>uartAction('uart/disconnect',{});
+el('serialsend').onclick=()=>{el('promptconfirm').checked=false;uartAction('uart/send',{Text:el('serialcommand').value,Enter:true},'bootstatus')};
+el('serialcommand').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!el('serialsend').disabled)el('serialsend').click()}};
+el('serialbreak').onclick=()=>{el('promptconfirm').checked=false;uartAction('uart/send',{Text:' ',Enter:false},'bootstatus')};
+el('promptconfirm').onchange=uartControls;
+el('bootreset').onclick=()=>{el('promptconfirm').checked=false;uartAction('uart/reset',{},'bootstatus')};
+el('bootnext').onclick=()=>{if(!bootPlan||!uartState)return;const v={Step:uartState.Next,SHA:bootPlan.SHA,Confirmed:el('promptconfirm').checked};el('promptconfirm').checked=false;uartAction('uart/step',v,'bootstatus')};
+el('hexread').onclick=async()=>{try{const r=await request('hex?offset='+encodeURIComponent(el('hexoffset').value));el('hexout').textContent='Offset bazowy: 0x'+r.Offset.toString(16)+'\n'+r.Hex}catch(e){el('hexout').textContent='STOP: '+e.message}};
+el('editapply').onclick=async()=>{
+ if(!selected)return;editBusy=true;editReady=false;controls();
+ try{
+  const Patches=el('patches').value.split(/\r?\n/).filter(x=>x.trim()).map(line=>{
+   const m=line.match(/^\s*(0x[0-9a-f]+|\d+)\s*:\s*([0-9a-f ]+)\s*->\s*([0-9a-f ]+)\s*$/i);if(!m)throw Error('Niepoprawna linia: '+line);
+   return {Offset:m[1],Old:m[2],New:m[3]}
+  });
+  const result=await json('edit',{SHA:selected.SHA,Patches});
+  el('editout').textContent=result.Warning+'\nSHA-256 '+result.SHA+'\nCRC32 '+result.CRC+'\n'+result.Patches.length+' zmian; '+result.Size+' B';
+  editReady=true;
+ }catch(e){el('editout').textContent='STOP: '+e.message}finally{editBusy=false;controls()}
+};
+
+refresh();poll();comRefresh();uartPoll();setInterval(poll,900);setInterval(uartPoll,900);
 </script></body></html>

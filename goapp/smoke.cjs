@@ -81,6 +81,27 @@ async function main() {
     await page.locator('#file').setInputFiles(elf);
     await page.waitForFunction(()=>document.querySelector('#info').textContent.includes('ZWERYFIKOWANY | ram'));
     await page.locator('#confirm').check();
+    if(process.argv.includes('--uart-edit')){
+      await page.waitForFunction(()=>document.querySelector('#bootsteps').textContent.includes('tftpboot 0x44000000'));
+      assert.match(await page.locator('#bootexpect').textContent(),/CRC32 [A-F0-9]{8}/);
+      assert.equal(await page.locator('#bootnext').isDisabled(),true);
+      await page.locator('summary').filter({hasText:'Edytor firmware'}).click();
+      await page.locator('#hexread').click();
+      await page.waitForFunction(()=>document.querySelector('#hexout').textContent.includes('7f 45 4c 46'));
+      const original=fs.readFileSync(elf);
+      await page.locator('#patches').fill('0x0: 7f -> 7e');
+      await page.locator('#editapply').click();
+      await page.waitForFunction(()=>document.querySelector('#editout').textContent.includes('Kopia robocza'));
+      const [edited]=await Promise.all([page.waitForEvent('download'),page.locator('#editdownload').click()]);
+      assert.equal(edited.suggestedFilename(),'p5-edited-NOT-VERIFIED.bin');
+      const target=Buffer.from(original);target[0]=0x7e;
+      assert.deepEqual(fs.readFileSync(await edited.path()),target);
+      const [patchReport]=await Promise.all([page.waitForEvent('download'),page.locator('#editreport').click()]);
+      const pr=JSON.parse(fs.readFileSync(await patchReport.path(),'utf8'));
+      assert.equal(pr.BaseSHA,hash(elf));
+      assert.match(await page.locator('#info').textContent(),/ZWERYFIKOWANY \| ram/);
+      console.log('PASS browser: guided UART plan, no COM blocked, HEX read, edited copy/report, unchanged ELF');
+    }
     console.log('PASS browser: RAM ELF selected and recovery instructions visible');
     await page.locator('summary').filter({hasText:'Plan AP i test panelu'}).click();
     await page.locator('#plan').click();

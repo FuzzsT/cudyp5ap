@@ -36,6 +36,8 @@ shutil.copyfile('overlay/usr/sbin/p5-ap-stage',dest/'AP/p5-ap-stage')
 shutil.copyfile('goapp/README-PL.txt',dest/'README-PL.txt')
 shutil.copyfile('goapp/START.cmd',dest/'Windows/START.cmd')
 shutil.copyfile('goapp/START-ADMIN.cmd',dest/'Windows/START-ADMIN.cmd')
+for name in ['SEND-OPENWRT.cmd','SEND-OPENWRT.ps1']:
+    shutil.copyfile('goapp/'+name,dest/'Windows'/name)
 profile='openwrt-qualcommax-ipq50xx-cudy_p5-'
 def one(root,name):
     matches=list(root.rglob(name))

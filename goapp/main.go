@@ -26,6 +26,8 @@ type report struct {
 	Image *imageInfo
 	Comparison *comparisonReport
 	Running bool
+	TFTPReady,TransferComplete bool
+	TFTPMode string
 	Status string
 	Done,Total int
 	Log []string
@@ -37,6 +39,8 @@ type app struct{
 	cancel context.CancelFunc
 	catalog []catalogEntry
 	exit context.CancelFunc
+	uart uartManager
+	work *editedImage
 }
 func(a *app)log(s string,done int){
 	a.mu.Lock();defer a.mu.Unlock()
@@ -56,7 +60,7 @@ func(a *app)snapshot()report{
 func(a *app)selectImage(i *image)error{
 	a.mu.Lock();defer a.mu.Unlock()
 	if a.state.Running{return errors.New("Zakończ sesję TFTP")}
-	a.current=i;a.state.Image=&i.info;a.state.Comparison=nil;a.state.Done=0;a.state.Total=i.info.Size;a.state.Log=nil
+	a.current=i;a.work=nil;a.uart.reset();a.state.TFTPReady=false;a.state.TransferComplete=false;a.state.TFTPMode="";a.state.Image=&i.info;a.state.Comparison=nil;a.state.Done=0;a.state.Total=i.info.Size;a.state.Log=nil
 	a.state.Status=i.info.Guide
 	return nil
 }
@@ -66,12 +70,12 @@ func(a *app)start(index int,mode,sha string,localConfirmed bool)error{
 	selection,e:=selectTransfer(a.current,mode,sha,localConfirmed)
 	if e!=nil{a.mu.Unlock();return e}
 	ctx,cancel:=context.WithTimeout(context.Background(),8*time.Minute);a.cancel=cancel
-	a.state.Running=true;a.state.Done=0;a.state.Total=len(selection.Data);a.state.Status="Konfiguruję wybraną kartę..."
+	a.uart.reset();a.state.TFTPReady=false;a.state.TransferComplete=false;a.state.TFTPMode=mode;a.state.Running=true;a.state.Done=0;a.state.Total=len(selection.Data);a.state.Status="Konfiguruję wybraną kartę..."
 	a.state.Log=nil
 	a.mu.Unlock()
 	go func(){
 		defer cancel()
-		defer func(){a.mu.Lock();a.state.Running=false;a.cancel=nil;a.mu.Unlock()}()
+		defer func(){a.mu.Lock();a.state.Running=false;a.state.TFTPReady=false;a.cancel=nil;a.mu.Unlock()}()
 		cleanup,e:=prepareIP(index);if e!=nil{a.log("STOP: "+e.Error(),-1);return}
 		defer func(){if e:=cleanup();e!=nil{a.note("SPRAWDŹ IP: "+e.Error())}else{a.note("Sesja zakończona. Dodane IP usunięto; istniejące ustawienia zachowano.")}}()
 		if ctx.Err()!=nil{return}
@@ -84,8 +88,10 @@ func(a *app)start(index int,mode,sha string,localConfirmed bool)error{
 			return
 		}
 		if mode=="stock-local"{a.note("Własny fabryczny BIN: potwierdzenie użytkownika, SHA-256 "+sha+". Dane bez zmian; podpis sprawdza router.")}
+		a.mu.Lock();a.state.TFTPReady=true;a.mu.Unlock()
 		a.log("GOTOWE 192.168.1.88:69. Oczekuję RRQ "+selection.Name+" od 192.168.1.1.",0)
 		e=serve(ctx,c,net.ParseIP("192.168.1.1"),selection.Name,selection.Data,a.log)
+		a.mu.Lock();a.state.TFTPReady=false;a.state.TransferComplete=e==nil;a.mu.Unlock()
 		if e!=nil{if ctx.Err()==nil{a.log("STOP transfer: "+e.Error(),-1)}else{a.log("Nasłuch anulowany / upłynął czas.",-1)};return}
 		a.log("ACK końcowy odebrany. Transfer zakończony. Akceptację i rozruch sprawdź przez UART / panel. Nie wyłączaj zasilania w trakcie zapisu.",len(selection.Data))
 		<-ctx.Done()
@@ -101,7 +107,7 @@ func (a *app) handler(host,prefix string)http.Handler{
 	mux.HandleFunc("GET "+prefix+"/status",func(w http.ResponseWriter,r *http.Request){respond(w,a.snapshot())})
 	mux.HandleFunc("GET "+prefix+"/nics",func(w http.ResponseWriter,r *http.Request){n,e:=interfaces();if e!=nil{problem(w,e);return};respond(w,n)})
 	mux.HandleFunc("POST "+prefix+"/clear",func(w http.ResponseWriter,r *http.Request){
-		a.mu.Lock();defer a.mu.Unlock();if a.state.Running{problem(w,errors.New("Zakończ sesję TFTP"));return};a.current=nil;a.state.Image=nil;a.state.Comparison=nil;a.state.Total=0;a.state.Done=0;a.state.Status="Wybierz plik";a.state.Log=nil;respond(w,a.state)
+		a.mu.Lock();defer a.mu.Unlock();if a.state.Running{problem(w,errors.New("Zakończ sesję TFTP"));return};a.current=nil;a.work=nil;a.uart.reset();a.state.TFTPReady=false;a.state.TransferComplete=false;a.state.TFTPMode="";a.state.Image=nil;a.state.Comparison=nil;a.state.Total=0;a.state.Done=0;a.state.Status="Wybierz plik";a.state.Log=nil;respond(w,a.state)
 	})
 	mux.HandleFunc("POST "+prefix+"/select",func(w http.ResponseWriter,r *http.Request){
 		b,e:=readLimited(http.MaxBytesReader(w,r.Body,maxImage),maxImage)
@@ -148,6 +154,8 @@ func (a *app) handler(host,prefix string)http.Handler{
 		res,e:=client.Get("http://"+ip.String()+"/");if e!=nil{problem(w,e);return};res.Body.Close()
 		respond(w,map[string]string{"message":fmt.Sprintf("HTTP %d z %s. Potwierdź model i typ panelu w przeglądarce.",res.StatusCode,ip)})
 	})
+	a.installUART(mux,prefix)
+	a.installWorkbench(mux,prefix)
 	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.Host!=host||!strings.HasPrefix(r.URL.Path,prefix+"/"){http.NotFound(w,r);return}
 		if origin:=r.Header.Get("Origin");origin!=""&&origin!="http://"+host{http.Error(w,"Origin denied",403);return}
@@ -172,11 +180,11 @@ func main(){
 	a:=&app{catalog:cat,exit:stop,state:report{Status:"Wybierz plik z paczki lub oryginalny R21."}}
 	server:=&http.Server{Handler:a.handler(host,prefix),ReadHeaderTimeout:5*time.Second,IdleTimeout:30*time.Second}
 	go func(){if e:=server.Serve(l);e!=nil&&!errors.Is(e,http.ErrServerClosed){log.Print(e);stop()}}()
-	url:="http://"+host+prefix+"/";fmt.Println("Cudy P5 AIO Go 2.0 RC1.2 | panel lokalny\n"+url+"\nZamknij przez przycisk Zakończ lub Ctrl+C.")
+	url:="http://"+host+prefix+"/";fmt.Println("Cudy P5 AIO Go 2.1 RC3 | panel lokalny\n"+url+"\nZamknij przez przycisk Zakończ lub Ctrl+C.")
 	if len(os.Args)==2{
 		if f,e:=os.Open(os.Args[1]);e==nil{b,err:=readLimited(f,maxImage);f.Close();if err==nil{if i,err:=makeImage(b,cat);err==nil{_ = a.selectImage(i)}else{a.log(err.Error(),-1)}}}
 	}
-	browse(url);<-ctx.Done();a.stop()
+	browse(url);<-ctx.Done();a.stop();a.uart.disconnect()
 	// Give the worker time to remove only its own temporary address.
 	for start:=time.Now();a.snapshot().Running&&time.Since(start)<15*time.Second;{time.Sleep(100*time.Millisecond)}
 	t,cancel:=context.WithTimeout(context.Background(),2*time.Second);defer cancel();_ = server.Shutdown(t)

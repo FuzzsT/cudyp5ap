@@ -1,4 +1,4 @@
-Cudy P5 AIO Go 2.0 RC1.2
+Cudy P5 AIO Go 2.1 RC3
 ======================
 Eksperymentalne obrazy dla P5 EU V1.0, 256 MiB RAM, 128 MiB NAND, dwa sloty po 36 MiB.
 Kompilacje i testy na runnerach CI, brak potwierdzenia na Twoim fizycznym P5.
@@ -52,6 +52,39 @@ Raport nie zawiera surowych bajtów, kopii NAND, ścieżek lokalnych ani logów.
 Porównanie nigdy nie zapisuje obrazu, nie zmienia pliku TFTP i nie potwierdza
 podpisu producenta. Nieznany obraz pozostaje domyślnie zablokowany; wyjątek wymaga deklaracji działającego fabrycznego BIN.
 Jeśli główny obraz jest identyczny z przypiętym R21 2.4.27, program go rozpozna.
+
+Terminal UART i kreator tftpboot (Windows)
+-----------------------------------------
+Potrzebujesz adaptera USB–TTL zgodnego z 3,3 V i jego sterownika. Nie używaj
+RS-232, nie podłączaj VCC adaptera do routera. Połącz GND, TX adaptera z RX routera
+oraz RX adaptera z TX routera. Sprawdź piny dla swojej rewizji sprzętowej.
+W sekcji UART odśwież COM, wybierz port i kliknij Połącz UART (115200/8N1).
+Zatrzymaj autoboot spacją; jeśli potrzebujesz innego klawisza, użyj terminala.
+Wybierz z paczki p5-ramtest-NOT-FOR-FLASH.elf, kartę izolowanego LAN i uruchom
+TFTP RAM. Po statusie GOTOWE i uzyskaniu promptu U-Boot klikaj kolejny krok,
+każdorazowo potwierdzając, że poprzednie polecenie zakończyło się poprawnie.
+Kreator wysyła setenv, ping, tftpboot, crc32 i bootelf -s; nie wykonuje saveenv
+ani zapisu NAND. Przed CRC oczekuje końcowego ACK i raportu Bytes transferred;
+przed rozruchem wymaga zgodnego CRC32 z konsoli. Jeśli bootloader stosuje inny
+format raportu, zatrzymaj kreator i zweryfikuj dane ręcznie. Terminal pozostaje
+dostępny do pojedynczych poleceń. Wersja Linux nie obsługuje portów COM.
+
+Edytor i transfer obrazów
+-----------------------
+Edytor HEX pokazuje do 128 bajtów od wybranego offsetu (względem pliku).
+Wpisz offset: oryginalne HEX -> nowe HEX, po jednej zmianie na linię.
+Zmiana musi mieć tę samą długość, nie pokrywać się z innymi i odpowiadać
+oryginalnym bajtom. Pobierz p5-edited-NOT-VERIFIED.bin i p5-edit-report.json.
+Kopia nie zmienia wybranego obrazu do TFTP; nie jest zweryfikowanym firmware.
+Przebudowa OpenWrt ze źródeł i zgodna korekta metadanych to osobna operacja.
+Zmiana pliku fabrycznego może unieważnić podpis cyfrowy.
+SEND-OPENWRT.cmd wymaga Windows OpenSSH Client (ssh/scp). Działa tylko z
+uruchomionym OpenWrt i dostępem SSH. Wybiera plik <=32 MiB, sprawdza miejsce
+w /tmp, wysyła do unikalnej ścieżki, porównuje SHA-256 na routerze, opcjonalnie
+testuje sysupgrade -T. Nie uruchamia aktualizacji. Nie zapisuje hasła i nie
+wyłącza weryfikacji klucza hosta SSH. W razie braku scp.exe zainstaluj funkcję
+opcjonalną OpenSSH Client w Windows. Na starszym kliencie może być potrzebna
+jego aktualizacja w celu obsługi opcji -O (legacy SCP).
 
 Ścieżka do custom firmware z R21
 --------------------------------
