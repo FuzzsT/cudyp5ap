@@ -1,0 +1,25 @@
+name: P5 reference images - verified upstream
+on:
+  workflow_dispatch:
+  push:
+    branches: [p5-ap-tftpd64]
+    paths:
+      - '.github/workflows/p5-reference.yml'
+      - 'recovery/reference.py'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 recovery/reference.py
+      - run: cd reference && sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-MAYORBUG-reference-dual-slot
+          path: reference/
+          if-no-files-found: error
