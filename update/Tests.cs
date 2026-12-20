@@ -226,9 +226,137 @@ class Tests {
         throw new Exception("Cannot find Windows software loopback.");
     }
 
+    static void CheckGuideLayout(ApGuide form) {
+        Application.DoEvents();
+        foreach(Control control in new Control[] { form.Address, form.OpenPanel, form.ProbePanel,
+            form.Temporary, form.Confirm, form.Status, form.Back, form.Forward }) {
+            if (!control.Visible) continue;
+            var bounds=form.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+            if (bounds.Width<=0 || bounds.Height<=0 || !form.ClientRectangle.Contains(bounds))
+                throw new Exception("AP layout step "+form.Step+" / "+control.GetType().Name+" / "+bounds);
+        }
+        Check(form.Status.Height>=45,"usable AP guide at step "+form.Step);
+    }
+    static void WifiChecks(){
+        var plan=new ApPlan("192.168.10.1","255.255.255.0","192.168.10.10","192.168.10.180",
+            "192.168.10.2","192.168.10.14","192.168.10.3");
+        var wireless=new ClientAddress { Wireless=true, Name="Radio 1", IP=plan.PC, Mask=plan.Mask,
+            Gateway=plan.Gateway, Dhcp=plan.Server, Leased=true };
+        var wired=new ClientAddress { Name="LAN 1", IP=plan.PC, Mask=plan.Mask,
+            Gateway=plan.Gateway, Dhcp=plan.Server, Leased=true };
+        var rows=new[]{wireless};
+        var watch=new WifiWatch();
+        watch.Observe(plan,new ClientAddress[0],0);
+        Check(!watch.Finished && watch.Status.Contains("Brak aktywnego Wi-Fi"),"Wi-Fi waits for a connection");
+        watch.Observe(plan,new[]{wired},2);
+        watch.Observe(plan,new[]{wired},4);
+        Check(!watch.Confirmed && !watch.Status.Contains("ZGODNE"),"wired DHCP alone cannot verify Wi-Fi");
+        watch.Observe(plan,new[]{wired,wireless},6);
+        Check(!watch.Confirmed && watch.Status.Contains("Ethernet") && watch.Status.Contains("SPRAWDŹ"),"Wi-Fi with connected cable ambiguous");
+        watch.Observe(plan,rows,8);
+        Check(!watch.Finished,"a single matching sample is insufficient");
+        wireless.IP="169.254.1.12";
+        watch.Observe(plan,rows,10);
+        Check(!watch.Confirmed && watch.Status.Contains("169.254"),"link-local interrupts Wi-Fi confirmation");
+        wireless.IP=plan.PC;
+        watch.Observe(plan,rows,12);
+        Check(!watch.Finished,"new DHCP pair needed after a loss");
+        wireless.IP=plan.Last;
+        watch.Observe(plan,rows,14);
+        Check(!watch.Confirmed,"different valid leases do not form a stable pair");
+        wireless.Name="Radio 2";
+        watch.Observe(plan,rows,16);
+        Check(!watch.Finished,"Wi-Fi adapter change resets pair");
+        watch.Observe(plan,rows,18);
+        Check(watch.Finished && watch.Confirmed && watch.Status.StartsWith("ZGODNE"),"two stable wireless IPv4 observations");
+        watch=new WifiWatch();
+        wireless.Dhcp=plan.AP;
+        watch.Observe(plan,rows,0);
+        watch.Observe(plan,rows,WifiWatch.Limit);
+        Check(watch.Finished && !watch.Confirmed && watch.Status.Contains("P5 przydziela"),"P5 DHCP still active at timeout");
+        wireless.Dhcp=plan.Server;
+        watch=new WifiWatch();
+        var unknown=new ApPlan(plan.Gateway,plan.Mask,plan.First,plan.Last,plan.AP,plan.PC);
+        watch.Observe(unknown,rows,0);
+        watch.Observe(unknown,rows,WifiWatch.Limit);
+        Check(watch.Finished && !watch.Confirmed && watch.Status.Contains("brak serwera"),"unknown DHCP baseline cannot confirm Wi-Fi");
+
+        bool helper=false;
+        string opened="",probed="",report="";
+        var reply=new TaskCompletionSource<string>();
+        using(var form=new ApGuide(plan,plan.Gateway,
+            target=>{ probed=target; return reply.Task; },owner=>{helper=true;},()=>helper,s=>{report+=s;})){
+            form.Browse=target=>{opened=target;};
+            form.ReadClients=()=>rows;
+            form.Show();
+            form.Size=form.MinimumSize;
+            CheckGuideLayout(form);
+            Check(form.Step==1 && !form.OpenPanel.Enabled && !form.Forward.Enabled && form.Status.Text.Contains("głównej sieci"),
+                "shared gateway stays closed until isolation confirmed");
+            form.Confirm.Checked=true;
+            form.Address.Text="example.org";
+            form.Confirm.Checked=true;
+            Check(!form.OpenPanel.Enabled && !form.ProbePanel.Enabled && !form.Forward.Enabled,"guide rejects hostnames");
+            form.Address.Text="192.168.8.1";
+            Check(!form.Confirm.Checked,"editing current IP clears confirmation");
+            form.Confirm.Checked=true;
+            form.OpenPanel.PerformClick();
+            Check(opened=="192.168.8.1","guide uses explicit current IP");
+            form.Forward.PerformClick();
+            CheckGuideLayout(form);
+            Check(form.Step==2 && !form.Forward.Enabled && form.Address.ReadOnly,"confirm LAN change separately");
+            form.Confirm.Checked=true;
+            form.Forward.PerformClick();
+            CheckGuideLayout(form);
+            Check(form.Step==3 && !form.Forward.Enabled && form.Address.Text==plan.AP && form.Temporary.Visible,"guide switches to planned P5 IP");
+            form.OpenPanel.PerformClick();
+            Check(opened==plan.AP && !form.Forward.Enabled,"opening the browser is not identity confirmation");
+            form.ProbePanel.PerformClick();
+            Check(probed==plan.AP && !form.Back.Enabled && !form.Confirm.Enabled && !form.Temporary.Enabled,"pending HTTP cannot race navigation");
+            reply.SetResult("HTTP 200");
+            Application.DoEvents();
+            Check(form.Status.Text=="HTTP 200" && !form.Forward.Enabled && form.Confirm.Enabled,"HTTP success does not confirm identity");
+            form.Temporary.PerformClick();
+            Check(helper,"optional address helper requested explicitly");
+            form.Confirm.Checked=true;
+            form.Forward.PerformClick();
+            CheckGuideLayout(form);
+            Check(form.Step==4 && !form.Forward.Enabled && form.ConfirmedAddress==plan.AP,"DHCP only after panel confirmation");
+            form.Confirm.Checked=true;
+            form.Forward.PerformClick();
+            Check(form.Step==4 && !form.Confirm.Checked && form.Status.Text.Contains("Zamknij"),"wait for temporary IP helper to close");
+            helper=false;
+            form.Confirm.Checked=true;
+            form.Forward.PerformClick();
+            CheckGuideLayout(form);
+            Check(form.Step==5 && !form.Forward.Enabled && !form.Temporary.Visible,"require user-selected SSID before test");
+            form.Confirm.Checked=true;
+            form.Forward.PerformClick();
+            Check(form.Forward.Text.Contains("Zatrzymaj") && !report.Contains("ZGODNE"),"first Wi-Fi sample not logged as final result");
+            form.Forward.PerformClick();
+            form.Poll();
+            Check(!report.Contains("ZGODNE") && form.Forward.Text=="Test Wi-Fi","stop cancels old polls");
+            form.Forward.PerformClick();
+            form.Poll();
+            Check(form.Status.Text.StartsWith("ZGODNE") && report.Contains("ZGODNE") && report.Contains("Potwierdzenie użytkownika"),
+                "guide logs user confirmations and measured IPv4 separately");
+            form.ReadClients=()=>{throw new NetworkInformationException();};
+            form.Forward.PerformClick();
+            Check(form.Status.Text.Contains("Nie udało") && form.Forward.Enabled,"recover from interface enumeration error");
+            form.ReadClients=()=>rows;
+            form.Forward.PerformClick();
+            form.Back.PerformClick();
+            form.Poll();
+            Check(form.Step==4 && !form.Confirm.Checked && !form.Status.Text.Contains("ZGODNE"),"back cancels Wi-Fi check and clears confirmation");
+            form.Back.PerformClick();
+            Check(form.Step==3 && !form.Forward.Enabled && form.ConfirmedAddress==null,"reconfirm new address after going back");
+            form.Close();
+        }
+    }
+
     static void Forms(){
         using(var form=new Dashboard(new string[0])){
-            Check(form.Text.Contains("1.9.0"),"construct Windows dashboard");
+            Check(form.Text.Contains("1.10.0"),"construct Windows dashboard");
             form.Show();
             Application.DoEvents();
             TabControl tabs=null;
@@ -378,6 +506,7 @@ class Tests {
         PanelAndAddress();
         LogCases();
         TemporaryTests();
+        WifiChecks();
         Forms();
         Transfer(512,true);
         Transfer(428652,false);

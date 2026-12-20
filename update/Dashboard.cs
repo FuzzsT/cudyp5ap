@@ -183,7 +183,7 @@ partial class Dashboard : Form {
         }
     }
     public Dashboard(string[] args){
-        Text="Cudy P5 AIO 1.9.0 | AP i Tftpd64";
+        Text="Cudy P5 AIO 1.10.0 | AP i Tftpd64";
         Size=new Size(1040,790); MinimumSize=new Size(760,540);
         Font=new Font("Segoe UI",10);
         AutoScaleMode=AutoScaleMode.Font;
@@ -199,6 +199,7 @@ partial class Dashboard : Form {
         Controls.Add(log);Controls.Add(sections);Controls.Add(bar);
         Page("AP");
         LabelFor("01   SIEĆ GŁÓWNA");
+        Add("Asystent AP",StartGuide);
         Add("Plan AP bez flashowania",PlanAp);
         Add("Zapisz plan AP",SavePlan);
         Add("Wczytaj plan AP",LoadPlan);
@@ -271,7 +272,7 @@ partial class Dashboard : Form {
             Stop();
         };
         Shown+=delegate{
-            Print("Cudy P5 EU V1.0   /   R21\r\n\r\n1. Połącz komputer z głównym routerem.\r\n2. Wybierz „Plan AP bez flashowania” i sprawdź adresy.\r\n3. Zapisz plan, ustaw P5 według instrukcji i uruchom „Test AP”.");
+            Print("Cudy P5 EU V1.0   /   R21\r\n\r\n1. Połącz komputer z głównym routerem.\r\n2. Wybierz „Asystent AP” i podaj zakres DHCP z głównego routera.\r\n3. Postępuj według instrukcji w oknie asystenta. Zmiany zapisujesz w panelu P5.");
             Print("TFTP służy do przywracania oryginalnego systemu. Przeciągnij obraz tutaj, aby sprawdzić sumy. W zakładce TFTP możesz też przeanalizować log.");
             try{Network();}catch(Exception e){Print(e.Message);}
             if(args.Length>0)Scan(args);

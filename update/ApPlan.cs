@@ -99,6 +99,11 @@ internal sealed class ApPlan {
 
     // Evaluate each IPv4 address independently. A matching lease alone cannot identify the access point.
     internal string Assess(ClientAddress item, bool ambiguous) {
+        bool matched;
+        return Assess(item, ambiguous, out matched);
+    }
+    internal string Assess(ClientAddress item, bool ambiguous, out bool matched) {
+        matched = false;
         var fail = new List<string>();
         var check = new List<string>();
         if (item.IP == "-") return "BŁĄD | Brak IPv4. Sprawdź kabel lub połączenie Wi-Fi oraz DHCP.";
@@ -119,7 +124,8 @@ internal sealed class ApPlan {
         else if (Server == "") check.Add("brak serwera DHCP w planie, porównaj go z główną siecią");
         else if (item.Dhcp != Server) fail.Add("inny serwer DHCP niż w planie (" + Server + ")");
         if (ambiguous) check.Add("aktywnych jest kilka adresów, powtórz test na jednym połączeniu");
-        if (fail.Count + check.Count == 0) return "ZGODNE | Adres z puli, maska, brama i serwer DHCP pasują do planu.";
+        matched = fail.Count + check.Count == 0;
+        if (matched) return "ZGODNE | Adres z puli, maska, brama i serwer DHCP pasują do planu.";
         string label = fail.Count > 0 ? "BŁĄD" : "SPRAWDŹ";
         fail.AddRange(check);
         return label + " | " + String.Join(". ", fail) + ".";
@@ -128,8 +134,8 @@ internal sealed class ApPlan {
 
 internal sealed class ClientAddress {
     internal string Name, IP = "-", Mask = "-", Gateway = "-", Dhcp = "-";
-    internal bool Leased;
-    public override string ToString() { return Name + "   " + IP + "   Brama " + Gateway; }
+    internal bool Leased, Wireless;
+    public override string ToString() { return (Wireless ? "Wi-Fi  " : "Ethernet  ") + Name + "   " + IP + "   Brama " + Gateway; }
     internal static string SingleV4(IEnumerable<IPAddress> values) {
         string found = "-";
         foreach (var value in values) {
@@ -145,6 +151,7 @@ internal sealed class ClientAddress {
             if (nic.OperationalStatus != OperationalStatus.Up ||
                 (nic.NetworkInterfaceType != NetworkInterfaceType.Ethernet &&
                  nic.NetworkInterfaceType != NetworkInterfaceType.Wireless80211)) continue;
+            bool wireless = nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
             int count = list.Count;
             try {
                 var props = nic.GetIPProperties();
@@ -155,14 +162,14 @@ internal sealed class ClientAddress {
                 foreach (var a in props.UnicastAddresses) {
                     if (a.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                     bool leased = ipv4 != null && ipv4.IsDhcpEnabled && a.PrefixOrigin == PrefixOrigin.Dhcp;
-                    list.Add(new ClientAddress { Name = nic.Name, IP = a.Address.ToString(),
+                    list.Add(new ClientAddress { Wireless = wireless, Name = nic.Name, IP = a.Address.ToString(),
                         Mask = a.IPv4Mask == null ? "-" : a.IPv4Mask.ToString(), Gateway = gateway,
                         Dhcp = dhcp, Leased = leased });
                 }
             } catch (NetworkInformationException) {
-                list.Add(new ClientAddress { Name = nic.Name + " (brak danych karty)" });
+                list.Add(new ClientAddress { Wireless = wireless, Name = nic.Name + " (brak danych karty)" });
             }
-            if (list.Count == count) list.Add(new ClientAddress { Name = nic.Name });
+            if (list.Count == count) list.Add(new ClientAddress { Wireless = wireless, Name = nic.Name });
         }
         return list;
     }
@@ -245,7 +252,7 @@ partial class Dashboard {
     void SetPlan(ApPlan plan) {
         currentPlan = plan;
         Print(plan.Instructions);
-        Print("Po przełączeniu na Wi-Fi P5 wybierz „Test AP”. Plan można zachować przyciskiem „Zapisz plan AP”.");
+        Print("Zachowaj plan przyciskiem „Zapisz plan AP”. Wybierz „Asystent AP” lub po przełączeniu na Wi-Fi P5 uruchom „Test AP”.");
     }
 
     bool HavePlan() {
@@ -286,6 +293,7 @@ partial class Dashboard {
             var message = item + "\r\nMaska " + item.Mask + "   DHCP " + item.Dhcp +
                 (item.Leased ? "   Adres z DHCP" : "   Brak potwierdzonej dzierżawy");
             if (currentPlan != null) message += "\r\n" + currentPlan.Assess(item, list.Count > 1);
+            if (!item.Wireless) message += "\r\nTo połączenie Ethernet. Wynik nie potwierdza działania Wi-Fi P5.";
             Print(message);
         }
         Print("Sprawdź też dzierżawę na głównym routerze, otwarcie panelu P5 i dostęp do Internetu. Znak * oznacza wiele adresów, a - brak danych.");

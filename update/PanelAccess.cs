@@ -79,19 +79,22 @@ internal static class PanelAccess {
 partial class Dashboard {
     bool checkingPanel;
     async void CheckPanel() {
-        if (checkingPanel) return;
-        string target = ip.Text.Trim();
+        string result = await ReadPanel(ip.Text.Trim());
+        if (!IsDisposed) Print(result);
+    }
+
+    async Task<string> ReadPanel(string target) {
+        if (checkingPanel) return "Test panelu jest w toku.";
         checkingPanel = true;
         try {
             string local = PanelAccess.SelectLocal(target,ClientAddress.Find(),currentPlan);
-            Print("Test strony http://" + target + "/ z adresu " + local + ". Bez logowania.");
             int code = await Task.Run(() => PanelAccess.Request(new Uri("http://" + target + "/"),IPAddress.Parse(local)));
-            if (!IsDisposed) Print("HTTP " + code + "  |  " + target + "  |  " + PanelAccess.Describe(code) +
-                "\r\nSam kod HTTP nie potwierdza, że odpowiada P5. Sprawdź urządzenie przed logowaniem.");
+            return "HTTP " + code + "  |  " + local + " → " + target + "  |  " + PanelAccess.Describe(code) +
+                "\r\nSam kod HTTP nie potwierdza, że odpowiada P5. Sprawdź urządzenie przed logowaniem.";
         } catch (WebException e) {
-            if (!IsDisposed) Print("Brak odpowiedzi HTTP na " + target + " (" + e.Status + "). Sprawdź adres i przewód. " +
-                "Jeśli włączono wyłącznie HTTPS, użyj właściwego adresu w przeglądarce.");
-        } catch (Exception e) { if (!IsDisposed) Print(e.Message); }
+            return "Brak odpowiedzi HTTP na " + target + " (" + e.Status + "). Sprawdź adres i przewód. " +
+                "Jeśli włączono wyłącznie HTTPS, użyj właściwego adresu w przeglądarce.";
+        } catch (Exception e) { return e.Message; }
         finally { checkingPanel = false; }
     }
 }

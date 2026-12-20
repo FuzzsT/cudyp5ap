@@ -88,7 +88,7 @@ internal sealed class TemporaryWindow : Form {
                 if (elapsed.Elapsed.TotalSeconds>=12) throw new InvalidOperationException("Windows nie potwierdził adresu w ciągu 12 sekund.");
                 return;
             }
-            state.Text="IP aktywne. W głównej aplikacji kliknij „Użyj nowego IP z planu”.\r\n" +
+            state.Text="IP aktywne. W asystencie otwórz panel lub kliknij „Użyj nowego IP z planu” w głównym oknie.\r\n" +
                 "Pozostało " + (left/60).ToString("00") + ":" + (left%60).ToString("00") +
                 ". Zamknij to okno przed podłączeniem głównej sieci.";
         } catch (Exception e) { Fail(e); }
@@ -137,7 +137,8 @@ internal sealed class TemporaryWindow : Form {
 
 partial class Dashboard {
     Process addressHelper;
-    void OpenTemporaryAddress() {
+    void OpenTemporaryAddress() { ShowTemporaryAddress(this); }
+    void ShowTemporaryAddress(IWin32Window owner) {
         if (!HavePlan()) return;
         if (active!=null || listener!=null || exporting || checkingPanel) {
             Print("Zakończ poprzednią operację przed dodaniem adresu."); return;
@@ -145,7 +146,7 @@ partial class Dashboard {
         if (addressHelper!=null && !addressHelper.HasExited) {
             Print("Okno tymczasowego adresu jest już aktywne."); return;
         }
-        if (MessageBox.Show(this,"Otworzyć osobne okno z uprawnieniami administratora Windows?\r\n\r\n" +
+        if (MessageBox.Show(owner,"Otworzyć osobne okno z uprawnieniami administratora Windows?\r\n\r\n" +
             "Użyj tej opcji tylko po utracie dostępu do panelu P5 na odizolowanym kablu. " +
             "Dopiero po wyborze karty i kliknięciu „Dodaj adres” Windows dostanie dodatkowe IP " +
             currentPlan.PC+" na maksymalnie 10 minut. Zamknij okno przed ponownym podłączeniem sieci.",
@@ -166,8 +167,9 @@ partial class Dashboard {
             Print("Anulowano monit Windows. Nie zmieniono adresu.");
         }
     }
+    bool HelperRunning() { return addressHelper!=null && !addressHelper.HasExited; }
     bool TemporaryInUse() {
-        if (addressHelper==null || addressHelper.HasExited) return false;
+        if (!HelperRunning()) return false;
         Print("Zamknij okno tymczasowego IP przed zmianą planu lub uruchomieniem serwera.");
         return true;
     }

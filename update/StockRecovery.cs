@@ -80,7 +80,7 @@ internal static class StockRecovery {
             request.AllowAutoRedirect = false;
             request.Timeout = 20000;
             request.ReadWriteTimeout = 20000;
-            request.UserAgent = "CudyP5-AIO/1.8";
+            request.UserAgent = "CudyP5-AIO/1.10.0";
             using (token.Register(request.Abort))
             using (var response = (HttpWebResponse)request.GetResponse()) {
                 int status = (int)response.StatusCode;

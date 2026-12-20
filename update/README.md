@@ -1,4 +1,4 @@
-# Cudy P5 AIO 1.9.0 dla Windows
+# Cudy P5 AIO 1.10.0 dla Windows
 
 Narzędzie dla Cudy P5 EU V1.0, R21. Wymaga .NET Framework 4.8. Rozpakuj całą paczkę Windows, sprawdź SHA256SUMS i uruchom **START.cmd**. Skrypt wybierze wersję x64 albo x86. Możesz również uruchomić właściwy EXE bezpośrednio. Pliki EXE są niepodpisane. [Kompilacje Windows na GitHubie](https://github.com/FuzzsT/cudyp5ap/actions/workflows/windows-aio.yml).
 
@@ -7,6 +7,20 @@ Jeżeli masz ZIP z kodem repozytorium, rozpakuj go do zapisywalnego folderu i ot
 ## Chcę używać P5 jako AP
 
 Jeśli działa fabryczny panel, zostaw firmware bez zmian. [Cudy w odpowiedzi dla Steve’a o P5](https://www.cudy.com/en-eu/blogs/faq/how-to-configure-cudy-wi-fi-router-as-an-access-point?page=10) opisuje ręczną konfigurację. [Menu P5](https://docs.cudy.com/user_guide/4g5g_router/p5/) może nie zawierać osobnej opcji AP.
+
+### Asystent AP
+
+Wybierz **AP → Asystent AP**. Przy pierwszym uruchomieniu otworzy się formularz planu. Wypełnij go, będąc jeszcze w sieci głównego routera. Jeśli masz zapisany plik .p5ap, wybierz przed uruchomieniem asystenta **Wczytaj plan AP**. Sprawdź adresy u góry okna. Aby poprawić plan lub zachować go na dysku, zamknij asystenta i skorzystaj z przycisków w zakładce AP.
+
+1. Odłącz pozostałe sieci i podłącz komputer bezpośrednio do LAN P5. Wpisz bieżący adres panelu. Jeśli P5 ma taki sam adres jak router główny, sprawdź połączenie szczególnie uważnie.
+2. Zrób kopię ustawień, skonfiguruj Wi-Fi i zapisz IP oraz maskę w panelu P5. Przyciski kopiowania umieszczają pojedynczą wartość w schowku.
+3. Otwórz panel pod adresem z planu. **Sprawdź HTTP** działa bez logowania. Potwierdź model i adres w przeglądarce, także gdy używasz HTTPS. Po potwierdzeniu i przejściu dalej skróty w głównym oknie będą używać nowego IP.
+4. Wyłącz DHCP na P5 i zamknij okno dodatkowego IP, jeśli było używane. Sprawdź usunięcie adresu na karcie. Zostaw włączony serwer DHCP sieci głównej.
+5. Podłącz LAN do LAN i odłącz kabel od komputera. Połącz się z osobną siecią Wi-Fi P5. Potwierdź wybór sieci i kliknij **Test Wi-Fi**. Asystent przez maksymalnie 30 sekund odczytuje lokalne parametry kart co 2 sekundy. Wymaga dwóch kolejnych zgodnych odczytów tej samej karty Wi-Fi z identycznym IPv4. Ethernet sam nie potwierdzi Wi-Fi. Drugie połączenie lub nieznany serwer DHCP w planie wymaga osobnego sprawdzenia.
+
+**Zatrzymaj test** kończy odczyty. **Wstecz** unieważnia potwierdzenie kroku. Przed ponowną zmianą ustawień odizoluj P5. Zamknięcie asystenta nie cofa ręcznych zmian w panelu. Po zakończeniu testu wybierz w głównym oknie **Zapisz raport**. Raport odróżnia Twoje potwierdzenia od danych odczytanych przez Windows. Aplikacja nie rozpoznaje nadajnika ani nazwy sieci. Sprawdź też dostęp do Internetu i panelu po restarcie P5.
+
+### Szczegółowa instrukcja i ręczny test LAN lub Wi-Fi
 
 1. Na komputerze podłączonym do głównego routera otwórz **Plan AP bez flashowania**. Wybierz właściwą kartę albo wpisz bramę, maskę i IP komputera. Podaj zakres DHCP z panelu głównego routera. Wpisz wolny adres dla P5 albo kliknij **Zaproponuj IP dla P5**. Propozycja omija pulę, bramę, komputer i wpisany serwer DHCP. Dla bramy 192.168.1.1, maski 255.255.255.0 i puli 192.168.1.100–200 przykładem jest 192.168.1.2, o ile wolny. Sprawdź również rezerwacje i pozostałe urządzenia statyczne. Aplikacja nie wykrywa wszystkich zajętych IP. W polu serwera DHCP sprawdź adres wykryty na głównej sieci. Brama i serwer DHCP mogą mieć różne adresy. Jeśli nie znasz serwera, zostaw to pole puste.
 2. Kliknij **Zapisz plan AP** i zachowaj plik .p5ap. Zawiera tylko adresy i maskę. Przy kolejnym uruchomieniu wybierz **Wczytaj plan AP**. Przycisk **Zapisz raport** zapisuje czytelną instrukcję i wyniki testów. Odłącz P5 od innych sieci. Podłącz komputer do LAN P5 i zaloguj się pod dotychczasowym adresem (fabrycznie http://192.168.10.1/). Zachowaj lokalnie kopię konfiguracji w **Backup/Restore**. Ustaw zabezpieczenia i nazwę głównej sieci Wi-Fi. Do testu nadaj jej inną nazwę niż na głównym routerze.
@@ -80,4 +94,4 @@ Istniejąca funkcja testu RAM z konsolą UART jest odrębnym narzędziem ekspery
 
 W Windows x64 z .NET Framework 4.8 uruchom w PowerShell `./update/build.ps1` z katalogu głównego repozytorium. Skrypt testuje obie architektury i umieszcza pliki w `update/dist`. Test `./update/Tests-x64.exe --check-r21` tworzy tymczasowy pakiet offline z oryginalnych plików, otwiera go ponownie, uruchamia kolejno Tftpd64 i Tftpd32 na adresie 127.0.0.1, sprawdza odebrane bajty i odrzucanie zmienionych plików. Po próbie zamyka swoje procesy i usuwa dane testowe. Paczka aplikacji nie zawiera obrazów firmware ani zewnętrznych serwerów.
 
-Testy na Windows obejmują symulację konfliktu IP, zmiany wpisu i utraty połączenia. Osobna próba w GitHub Actions dodaje i usuwa adres testowy wyłącznie na programowym interfejsie pętli zwrotnej. Nie potwierdza działania na fizycznej karcie Ethernet ani przy przełączaniu kabla z P5.
+Testy na Windows obejmują przejście przez pięć kroków asystenta z podstawionymi danymi kart i symulację konfliktu IP, zmiany wpisu i utraty połączenia. Osobna próba w GitHub Actions dodaje i usuwa adres testowy wyłącznie na programowym interfejsie pętli zwrotnej. Nie potwierdza działania na fizycznej karcie Ethernet ani przy przełączaniu kabla z P5.
