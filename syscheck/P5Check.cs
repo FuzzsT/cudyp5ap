@@ -67,7 +67,6 @@ class P5Check {
         if(file!=null) Check(file);
         // Framework builds the stdin writer with Console.InputEncoding and
         // flushes its preamble before BaseStream becomes available.
-        Console.InputEncoding=new UTF8Encoding(false);
         using(var p=Process.Start(config)) {
             var output=p.StandardOutput.ReadToEndAsync();
             var sender=System.Threading.Tasks.Task.Run(delegate {
@@ -95,6 +94,7 @@ class P5Check {
     static int Main(string[] args) {
         bool ci=args.Length==1 && args[0]=="--prepare";
         try {
+            Console.InputEncoding=new UTF8Encoding(false);
             Console.WriteLine("Cudy P5 | OpenWrt dual | p5-46165681280-1 | BEZ FLASHOWANIA");
             Console.WriteLine("Nie dla fabrycznego panelu Cudy, TFTP ani ubootmod.");
             if(args.Length>1) throw new Exception("Podaj jeden plik.");
