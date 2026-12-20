@@ -1,0 +1,22 @@
+Cudy P5 256 MiB RAM / 128 MiB NAND | RC2 | Windows .NET Framework 4.8
+Rozpakuj ZIP do nowego folderu. Uruchom P5Kit.exe. Tftpd64 jest osobnym programem.
+Program tylko przygotowuje pliki i pokazuje Current Directory. Nie uruchamia serwera.
+Uzywaj osobnego kabla LAN i wylacz serwer po tescie. Nie udostepniaj calego ZIP.
+Jesli chcesz tylko ustawic AP na dzialajacym OpenWrt, pomin obie procedury.
+
+1. Web Recovery w RAM | stock U-Boot z bootelf | wymaga konsoli UART 115200
+Wybierz 1. Przerwij przy bledzie. W Tftpd64 wskaz tylko RAM-ONLY.
+PC Ethernet 192.168.1.88/24, Server interfaces 192.168.1.88.
+Instrukcja autora, punkt 2:
+https://github.com/MayorBug/ubootP5webui/blob/f9eb1c0627936c8cf33da6e466560b80da407636/INSTALL.md
+W poleceniu tftpboot uzyj nazwy webrecovery.bin zamiast nazwy ELF z instrukcji.
+Przed bootelf porownaj 428652 bajty i CRC32 8baac9f6. Przerwij przy rozbieznosci.
+To ELF tylko do RAM. Nie zapisuj do NAND. Nie zmieniaj nazwy na recovery.bin.
+Nie wystarczy RESET. Przed zapisem czegokolwiek przez Web UI wykonaj backup.
+
+2. Tylko przywracanie oryginalnego Cudy P5 R21 2.4.27
+Sprawdz zgodnosc modelu i rewizji. Przywracanie moze usunac OpenWrt i konfiguracje.
+Wybierz 2 lub przeciagnij oryginalny ZIP/BIN tej wersji na EXE.
+Po udanej kontroli wskaz w Tftpd64 tylko wyswietlony katalog P5-R21-TFTP-...
+W nim bedzie jeden recovery.bin. Nie uruchamiaj przywracania podczas testu RAM.
+https://www.cudy.com/blogs/faq/how-to-recovery-the-cudy-router-from-openwrt-firmware-to-cudy-official-firmware
