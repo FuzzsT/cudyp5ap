@@ -474,7 +474,7 @@ class Tests {
             string originalCrc=Ram.Crc(data);
             data[data.Length-1]^=1;
             Check(Ram.Crc(data)!=originalCrc && Jounin.Hash(data)!=StockRecovery.BinHash,"modified payload CRC and SHA both differ");
-            File.WriteAllBytes(Path.Combine(dir,"changed-checksums.txt"),Ram.Crc(data)+" "+Jounin.Hash(data));
+            File.WriteAllText(Path.Combine(dir,"changed-checksums.txt"),Ram.Crc(data)+" "+Jounin.Hash(data));
             Reject<InvalidDataException>(()=>StockRecovery.Export(data,dir),"one-byte change rejected");
             Check(Directory.GetDirectories(dir).Length==3,"no partial output");
             string zip64=Path.Combine(kit.Root,OfflineKit.Name64);
