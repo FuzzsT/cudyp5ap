@@ -2,6 +2,7 @@ name: P5 Web Recovery - build and test
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [p5-ap-tftpd64]
     paths:

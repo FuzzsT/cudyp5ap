@@ -1,12 +1,14 @@
 name: P5 LuCI Recovery - dual-slot OpenWrt
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [p5-ap-tftpd64]
     paths:
       - '.github/workflows/p5-luci.yml'
       - 'recovery/build.config'
       - 'overlay/**'
+      - 'recovery/verify.py'
 permissions:
   contents: read
 concurrency:
@@ -71,8 +73,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: compiled/
-          key: p5-luci-build-${{ hashFiles('project/overlay/**', 'project/recovery/build.config', 'resolved.config', 'openwrt/feeds.conf', 'openwrt/.github/ci/ipq50xx/common.config', 'builder/.github/ci/p5/prepare.sh') }}-56f098cc-1a6329b4
-      - name: Compile OpenWrt, LuCI, NSS, PL translations and both images
+          key: p5-luci-build-v2-${{ hashFiles('project/overlay/**', 'project/recovery/build.config', 'resolved.config', 'openwrt/feeds.conf', 'openwrt/.github/ci/ipq50xx/common.config', 'builder/.github/ci/p5/prepare.sh') }}-56f098cc-1a6329b4
+      - name: Compile OpenWrt, LuCI, NSS, PL translations and all three images
         if: steps.previous.outputs.cache-hit != 'true'
         working-directory: openwrt
         run: |
@@ -94,7 +96,7 @@ jobs:
           monitor make -j"$(nproc)" || monitor make -j1 V=s || { tail -n 140 ../build.log; exit 1; }
           target=bin/targets/qualcommax/ipq50xx
           mkdir ../compiled
-          cp "$target"/openwrt-qualcommax-ipq50xx-cudy_p5-{initramfs-uImage.itb,squashfs-sysupgrade.bin} "$target"/*.manifest "$target"/*.buildinfo ../compiled/
+          cp "$target"/openwrt-qualcommax-ipq50xx-cudy_p5-{initramfs-uImage.itb,squashfs-sysupgrade.bin,squashfs-factory.ubi} "$target"/*.manifest "$target"/*.buildinfo ../compiled/
           cp staging_dir/host/bin/fwtool ../compiled/
           cp ../revisions.txt ../compiled/
       - uses: actions/cache/save@v4

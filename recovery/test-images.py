@@ -52,4 +52,16 @@ with tempfile.TemporaryDirectory() as td:
         assert verify.command('unsquashfs','-cat',root,'www/luci-static/resources/view/system/flash.js').find('validate_firmware_image') >= 0
     verify.inspect_fit(kernel,tmp)
     verify.inspect_fit(ram,tmp)
+    factory = tmp/'factory.ubi'
+    data = fetch('https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-factory.ubi','e6dedabfaf1b664c804b62c039c7bf22d7b8fee78c02951c2286e3270785d41a',factory)
+    verify.inspect_factory(factory)
+    corrupt = bytearray(data)
+    corrupt[60] ^= 1
+    factory.write_bytes(corrupt)
+    try:
+        verify.inspect_factory(factory)
+    except ValueError:
+        print('PASS corrupt UBI CRC rejected')
+    else:
+        raise AssertionError('Accepted malformed factory UBI')
     print('PASS reference FIT and stock-layout LuCI contents')

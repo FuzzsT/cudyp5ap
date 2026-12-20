@@ -41,3 +41,5 @@ Sprawdź po SSH „ubus call system board”, „cat /proc/mtd” i dostępnoś�
 luci-mod-system w repozytorium tej samej wersji systemu. Gdy system to oryginalny
 Cudy R21 lub nie ma zgodnego mechanizmu sysupgrade, zatrzymaj się.
 Nie próbuj TFTP z tym plikiem. Nie zapisuj niczego bezpośrednio do MTD.
+
+WEB-RECOVERY-ONLY/*.ubi pasuje do Web Recovery MayorBug na układzie dual-slot. Użyj w Boot / Flash OpenWrt → Factory UBI; gdy kontrola obrazu lub NAND odrzuca plik, zatrzymaj się. Zapis fabrycznej UBI do układu dual-slot w upstream był testowany w symulacji. Preferuj test initramfs w RAM i standardową ścieżkę sysupgrade.

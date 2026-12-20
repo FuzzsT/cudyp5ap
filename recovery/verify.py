@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import struct
+import zlib
 
 PREFIX = 'openwrt-qualcommax-ipq50xx'
 PROFILE = PREFIX + '-cudy_p5-'
@@ -86,9 +88,33 @@ def inspect_tar(image, tmp):
     check_squashfs(tmp / 'root')
 
 
+def inspect_factory(path):
+    data = path.read_bytes()
+    peb = 128 * 1024
+    require(4 * peb <= len(data) <= 32 * 1024**2 and len(data) % peb == 0,
+            'Invalid factory UBI size or alignment')
+    sequence = set()
+    for offset in range(0, len(data), peb):
+        block = data[offset:offset+peb]
+        ec = block[:64]
+        require(ec[:4] == b'UBI#' and ec[4] == 1, 'Invalid UBI EC magic/version')
+        vid_offset, data_offset, image_seq = struct.unpack_from('>III', ec, 16)
+        require((vid_offset, data_offset) == (2048, 4096), 'Wrong UBI page layout')
+        sequence.add(image_seq)
+        require((zlib.crc32(ec[:60]) ^ 0xffffffff) == struct.unpack_from('>I', ec, 60)[0], 'UBI EC CRC')
+        vid = block[vid_offset:vid_offset+64]
+        if vid == b'\xff' * 64:
+            continue
+        require(vid[:4] == b'UBI!' and vid[4] == 1, 'Invalid UBI VID header')
+        require((zlib.crc32(vid[:60]) ^ 0xffffffff) == struct.unpack_from('>I', vid, 60)[0], 'UBI VID CRC')
+    require(len(sequence)==1, 'UBI image sequence mismatch')
+    print('Factory UBI headers, CRCs and geometry OK', path.name)
+
+
 def main(src, out):
     image = src / (PROFILE + 'squashfs-sysupgrade.bin')
     ram = src / (PROFILE + 'initramfs-uImage.itb')
+    factory = src / (PROFILE + 'squashfs-factory.ubi')
     require(0 < image.stat().st_size < SLOT and 0 < ram.stat().st_size <= 32 * 1024**2, 'Size limit')
     manifest = src / (PREFIX + '.manifest')
     names = {line.split()[0] for line in manifest.read_text().splitlines() if line.strip()}
@@ -102,10 +128,14 @@ def main(src, out):
         tmp = Path(scratch)
         inspect_tar(image, tmp)
         inspect_fit(ram, tmp)
+        inspect_factory(factory)
     dest = out / 'LuCI-ONLY' / 'recovery.bin'
     dest.parent.mkdir(parents=True)
     (out / 'RAM-ONLY').mkdir()
+    (out / 'WEB-RECOVERY-ONLY').mkdir()
     shutil.copyfile(image, dest)
+    shutil.copyfile(image, dest.parent / image.name)
+    shutil.copyfile(factory, out / 'WEB-RECOVERY-ONLY' / factory.name)
     shutil.copyfile(ram, out / 'RAM-ONLY' / ram.name)
     digest = hashlib.sha256(image.read_bytes()).hexdigest()
     require(digest == hashlib.sha256(dest.read_bytes()).hexdigest(), 'Copy mismatch')

@@ -1,0 +1,54 @@
+name: Build and publish P5 experimental release
+on:
+  push:
+    tags: ['p5-v*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a public experimental prerelease (otherwise artifacts only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  firmware:
+    uses: ./.github/workflows/p5-luci.yml
+  recovery:
+    uses: ./.github/workflows/p5-web-recovery.yml
+  windows:
+    uses: ./.github/workflows/windows-aio.yml
+  package:
+    needs: [firmware, recovery, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: incoming
+      - name: Separate formats and build release ZIPs
+        run: |
+          set -euo pipefail
+          mkdir release
+          cd incoming
+          for folder in Cudy-P5-LuCI-Recovery-OpenWrt-dual-slot-EXPERIMENTAL Cudy-P5-Web-Recovery-RAM-and-bootloader-CANDIDATE Cudy-P5-AIO-v1.11.0-Windows; do
+            test -d "$folder"
+            (cd "$folder" && zip -qr "../../release/$folder.zip" .)
+          done
+          cd ../release
+          sha256sum ./*.zip > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-complete-build-EXPERIMENTAL
+          path: release/
+          if-no-files-found: error
+      - name: Publish prerelease if requested
+        if: startsWith(github.ref, 'refs/tags/p5-v') || inputs.publish == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/p5-v* ]]; then tag="$GITHUB_REF_NAME"; else tag="p5-exp-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; fi
+          printf '%s\n' 'Experimental, not hardware-validated. Standard dual-slot P5 only. LuCI-ONLY/recovery.bin is OpenWrt sysupgrade; never serve it via stock TFTP. RAM ELF and ITB are for supported RAM boot. Bootloader MBN is a separate candidate. No original proprietary Cudy firmware is distributed. Verify hashes, NAND layout and backups.' > notes.txt
+          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Cudy P5 $tag (experimental)" --notes-file notes.txt
