@@ -44,7 +44,7 @@ type windowsSerial struct{mu sync.Mutex;handle syscall.Handle;closed bool}
 func openSerialPort(name string)(io.ReadWriteCloser,error){
 	if !validPort(name){return nil,fmt.Errorf("Nieprawidłowy COM")}
 	path,e:=syscall.UTF16PtrFromString("\\\\.\\"+name);if e!=nil{return nil,e}
-	h,e:=syscall.CreateFile(path,syscall.GENERIC_READ|syscall.GENERIC_WRITE,0,nil,syscall.OPEN_EXISTING,0,nil)
+	h,e:=syscall.CreateFile(path,syscall.GENERIC_READ|syscall.GENERIC_WRITE,0,nil,syscall.OPEN_EXISTING,0,0)
 	if e!=nil{return nil,fmt.Errorf("%s: %w (zamknij inne terminale)",name,e)}
 	ok:=false;defer func(){if !ok{_ = syscall.CloseHandle(h)}}()
 	d:=serialDCB{Length:uint32(unsafe.Sizeof(serialDCB{}))}
