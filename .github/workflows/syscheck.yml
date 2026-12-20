@@ -1,7 +1,7 @@
 name: P5 sysupgrade Windows check
 on:
   push:
-    branches: [p5-sysupgrade-check-1]
+    branches: [p5-sysupgrade-check-2]
     paths: ['syscheck/**','.github/workflows/syscheck.yml']
 permissions:
   contents: read
@@ -62,6 +62,10 @@ jobs:
           if ($LASTEXITCODE) {throw 'download'}
           $bin = (Get-ChildItem *.bin).FullName
           if ((Get-FileHash $bin).Hash -ne '8f1d9861ff93befe9c33d90d02af3abcdceef06478f173df519aad223d50c022') {throw 'hash'}
+          python -m pip install --quiet paramiko==3.5.1
+          if ($LASTEXITCODE) {throw 'dependency'}
+          python ../syscheck/loopback.py
+          if ($LASTEXITCODE) {throw 'SSH test'}
           $stream = [IO.File]::Open($bin,'Open')
           $stream.WriteByte(0)
           $stream.Close()
@@ -92,8 +96,8 @@ jobs:
           unzip -t "$zip"
           sha256sum "$zip" > SHA256SUMS
           cat >notes <<'EOF'
-          Windows x64. Rozpakuj ZIP i uruchom P5Check.exe. Przygotowuje oryginalny [BIN MayorBug p5-46165681280-1](https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin) z kontrolą SHA256 i opcjonalnym testem sysupgrade -T przez SSH. Dotyczy już działającego OpenWrt cudy,p5 z dwoma slotami 36 MiB. Bez automatycznej instalacji. Nie dla fabrycznego panelu Cudy, TFTP ani ubootmod. Testy CI obejmują Windows i symulację układu, bez fizycznego P5. Zachowaj kopie zapasowe. Przy ostrzeżeniu przerwij.
+          Windows x64. Rozpakuj ZIP i uruchom P5Check.exe. Przygotowuje oryginalny [BIN MayorBug p5-46165681280-1](https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin) z kontrolą SHA256 i opcjonalnym testem sysupgrade -T przez SSH. Dotyczy już działającego OpenWrt cudy,p5 z dwoma slotami 36 MiB. Bez automatycznej instalacji. Nie dla fabrycznego panelu Cudy, TFTP ani ubootmod. RC2 zapisuje raport P5-report-*.txt. Testy CI obejmują przesłanie całego BIN przez Windows OpenSSH do lokalnego serwera testowego oraz symulację układu, bez fizycznego P5. Zachowaj kopie zapasowe. Przy ostrzeżeniu przerwij.
           EOF
-          gh release create p5check-v1.0-rc1 --target "$GITHUB_SHA" --prerelease --title "P5Check • OpenWrt dual • Windows x64" --notes-file notes "$zip" SHA256SUMS
-          gh release download p5check-v1.0-rc1 -p "$zip" -D verify
+          gh release create p5check-v1.0-rc2 --target "$GITHUB_SHA" --prerelease --title "P5Check RC2 • OpenWrt dual • Windows x64" --notes-file notes "$zip" SHA256SUMS
+          gh release download p5check-v1.0-rc2 -p "$zip" -D verify
           cmp "$zip" "verify/$zip"
