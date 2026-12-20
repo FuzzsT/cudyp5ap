@@ -1,7 +1,7 @@
 name: P5 sysupgrade Windows check
 on:
   push:
-    branches: [p5-sysupgrade-check-2]
+    branches: [p5-sysupgrade-check-3]
     paths: ['syscheck/**','.github/workflows/syscheck.yml']
 permissions:
   contents: read
@@ -33,6 +33,11 @@ jobs:
           EOF
           chmod +x validator
           sh test.sh check
+          sed -i 's/: /:   /' mtd
+          sh test.sh check
+          echo cudy,p5-ubootmod >board
+          if sh test.sh check; then exit 1; fi
+          echo cudy,p5 >board
           curl -fLsS --retry 3 'https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin' -o image
           sh test.sh test <image
           if echo bad | sh test.sh test; then exit 1; fi
@@ -96,8 +101,8 @@ jobs:
           unzip -t "$zip"
           sha256sum "$zip" > SHA256SUMS
           cat >notes <<'EOF'
-          Windows x64. Rozpakuj ZIP i uruchom P5Check.exe. Przygotowuje oryginalny [BIN MayorBug p5-46165681280-1](https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin) z kontrolą SHA256 i opcjonalnym testem sysupgrade -T przez SSH. Dotyczy już działającego OpenWrt cudy,p5 z dwoma slotami 36 MiB. Bez automatycznej instalacji. Nie dla fabrycznego panelu Cudy, TFTP ani ubootmod. RC2 zapisuje raport P5-report-*.txt. Testy CI obejmują przesłanie całego BIN przez Windows OpenSSH do lokalnego serwera testowego oraz symulację układu, bez fizycznego P5. Zachowaj kopie zapasowe. Przy ostrzeżeniu przerwij.
+          Windows x64. RC3 pozwala sprawdzić router bez pobierania BIN. Wpisz IP lub IP:port, po diagnostyce naciśnij ENTER, aby zakończyć bez transferu. Rozpakuj ZIP i uruchom P5Check.exe. Przygotowuje oryginalny [BIN MayorBug p5-46165681280-1](https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin) z kontrolą SHA256 i opcjonalnym testem sysupgrade -T przez SSH. Dotyczy już działającego OpenWrt cudy,p5 z dwoma slotami 36 MiB. Bez automatycznej instalacji. Nie dla fabrycznego panelu Cudy, TFTP ani ubootmod. RC3 zapisuje raport P5-report-*.txt. Testy CI obejmują przesłanie całego BIN przez Windows OpenSSH do lokalnego serwera testowego oraz symulację układu, bez fizycznego P5. Zachowaj kopie zapasowe. Przy ostrzeżeniu przerwij.
           EOF
-          gh release create p5check-v1.0-rc2 --target "$GITHUB_SHA" --prerelease --title "P5Check RC2 • OpenWrt dual • Windows x64" --notes-file notes "$zip" SHA256SUMS
-          gh release download p5check-v1.0-rc2 -p "$zip" -D verify
+          gh release create p5check-v1.0-rc3 --target "$GITHUB_SHA" --prerelease --title "P5Check RC3 • OpenWrt dual • Windows x64" --notes-file notes "$zip" SHA256SUMS
+          gh release download p5check-v1.0-rc3 -p "$zip" -D verify
           cmp "$zip" "verify/$zip"
