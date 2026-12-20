@@ -1,4 +1,4 @@
-P5Check 1.0 | Windows x64 | .NET Framework 4.8 | OpenSSH Client do testu
+P5Check 1.0 RC2 | Windows x64 | .NET Framework 4.8 | OpenSSH Client do testu
 Rozpakuj ZIP do nowego folderu z prawem zapisu i uruchom P5Check.exe.
 Program pobiera jeden oryginalny plik z projektu spolecznosciowego MayorBug:
 https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin
@@ -19,3 +19,7 @@ W LuCI wybierz System > Backup / Flash Firmware i wskaz BIN, nie ZIP.
 Ponownie sprawdz model i wynik walidacji. Przy zmianie dystrybucji nie przenos ustawien.
 Test nie gwarantuje startu. Nie ma gwarancji odzyskania bez UART.
 To gotowy build NSS bez przygotowanej konfiguracji AP; skonfiguruj AP w LuCI.
+
+RC2 zapisuje P5-report-*.txt obok EXE po podaniu adresu LAN.
+Raport zawiera wynik polecen z routera i kod SSH. Sprawdz tresc przed wyslaniem.
+Haslo wpisuj tylko w komunikacie klienta SSH. Limit polaczenia i przesylania 150 sekund na etap.
