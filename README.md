@@ -2,13 +2,17 @@
 
 Experimental project targeting Cudy P5 EU V1.0. No hardware-validated flashable image is available yet.
 
-## Windows AIO 1.6.1
+## Windows AIO 1.7.0
 
-[Download the Windows x64/x86 build](https://github.com/FuzzsT/cudyp5ap/actions/runs/50643223063/artifacts/17373002200) · [Instructions in Polish](update/README.md) · [Build and transfer tests](https://github.com/FuzzsT/cudyp5ap/actions/runs/50643223063)
+[Download the Windows x64/x86 build](https://github.com/FuzzsT/cudyp5ap/actions/runs/50644057455/artifacts/17373248270) · [Instructions in Polish](update/README.md) · [Build and transfer tests](https://github.com/FuzzsT/cudyp5ap/actions/runs/50644057455)
 
-If the factory panel works, start with **Plan AP bez flashowania**. It checks the address plan against the main router, subnet, PC and DHCP pool. Apply the plan in the P5 web interface and use the client diagnostic to verify the result. See the [P5-specific vendor reply](https://www.cudy.com/en-eu/blogs/faq/how-to-configure-cudy-wi-fi-router-as-an-access-point?page=10). For an expired build, open [Windows AIO](https://github.com/FuzzsT/cudyp5ap/actions/workflows/windows-aio.yml) and select a run with this version, or build locally with `update/build.ps1`.
+Extract the Windows bundle and run **START.cmd**. For a build from source, extract the [source ZIP](https://github.com/FuzzsT/cudyp5ap/archive/171464ca3fa3d77760ef3a41c873ada92015354b.zip) and run **update/START.cmd** with .NET Framework 4.8 installed. No PowerShell changes are needed.
+
+If the factory panel works, start with **Plan AP bez flashowania**. It checks the address plan against the main router, subnet, PC and DHCP pool. Save the plan as a local .p5ap file, apply it using the P5 web interface and reconnect to the P5. **Test AP** checks the IPv4 lease, gateway, DHCP server and mask against that plan. It reports ambiguous connections and missing leases. Confirm the SSID, client list and Internet access separately. See the [P5-specific vendor reply](https://www.cudy.com/en-eu/blogs/faq/how-to-configure-cudy-wi-fi-router-as-an-access-point?page=10). For an expired build, open [Windows AIO](https://github.com/FuzzsT/cudyp5ap/actions/workflows/windows-aio.yml) and select a run with this version, or build locally with `update/build.ps1`.
 
 **Stock recovery** is separate from AP configuration. The user can retrieve the pinned vendor ZIP or select a local copy. The app checks both hashes and writes a new folder containing one unmodified R21 2.4.27 `recovery.bin`. It can start a verified [Tftpd64 or Tftpd32 portable 4.74](https://github.com/PJO2/tftpd64/releases/tag/v4.74) with an IPv4 read-only profile and compare a local TFTP read with the original BIN. Close the separate server after use. This process does not turn an initramfs into factory firmware or change device signature verification.
+
+**Analizuj log Tftpd lub UART** reads up to 2 MiB of text locally. It summarizes file requests, transfer sizes, missing acknowledgments and reported image rejection. An entry from the PC's own TFTP test is not evidence that the P5 started recovery.
 
 Windows CI tested both applications over loopback and compared all 22,807,419 bytes by SHA-256. No firmware or TFTP server binaries are distributed in the Windows artifact. Device acceptance, AP traffic, recovery and radio performance still require physical tests.
 
