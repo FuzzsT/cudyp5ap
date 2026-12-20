@@ -1,6 +1,9 @@
 name: Cudy P5 NSS experimental build
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/nss-build.yml'
 permissions:
   contents: read
 jobs:
@@ -32,6 +35,7 @@ jobs:
           CONFIG_TARGET_qualcommax_ipq50xx=y
           CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5=y
           CONFIG_PACKAGE_nss-tools-dwmac=y
+          CONFIG_DEVEL=y
           CONFIG_CCACHE=y
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-app-sqm=y
@@ -40,24 +44,25 @@ jobs:
           CONFIG_PACKAGE_luci-proto-mbim=y
           EOF
           make defconfig
+          cp .config ../resolved.config
           for symbol in TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5 PACKAGE_nss-tools-dwmac PACKAGE_luci PACKAGE_luci-app-sqm PACKAGE_sqm-scripts-nss PACKAGE_luci-proto-qmi PACKAGE_luci-proto-mbim; do
             grep -Fx "CONFIG_${symbol}=y" .config
           done
           if grep -Fx 'CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y' .config; then exit 1; fi
+          grep -Fx 'CONFIG_DEVEL=y' .config
           grep -Fx 'CONFIG_CCACHE=y' .config
-          cp .config ../resolved.config
       - name: Restore download and compiler cache
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/cache@v4
         with:
           path: |
             source/dl
             source/.ccache
-            source/staging_dir/host/ccache
-            ~/.ccache
-          key: p5-nss-v3-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-revisions.txt') }}-${{ github.run_id }}
+          key: p5-nss-v4-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-revisions.txt') }}-${{ github.run_id }}
           restore-keys: |
-            p5-nss-v3-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-revisions.txt') }}-
+            p5-nss-v4-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-revisions.txt') }}-
       - name: Compile
+        if: github.event_name == 'workflow_dispatch'
         working-directory: source
         shell: bash
         run: |
@@ -99,6 +104,7 @@ jobs:
           run_logged ../download.log make download -j8
           run_logged ../build.log make -j"$jobs" V=s
       - name: Verify image presence and size
+        if: github.event_name == 'workflow_dispatch'
         working-directory: source
         run: |
           set -eu
@@ -122,6 +128,7 @@ jobs:
             images.txt
             image-sha256.txt
       - name: Upload experimental images
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: cudy-p5-nss-UNVALIDATED-DO-NOT-FLASH

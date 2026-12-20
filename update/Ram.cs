@@ -56,7 +56,8 @@ static class Ram {
 partial class Dashboard {
     CancellationTokenSource active;
     async void ServeRam(){
-        if(active!=null || listener!=null){Print("Zatrzymaj poprzednia sesje.");return;}
+        if (TemporaryInUse()) return;
+        if(active!=null || listener!=null || exporting){Print("Zatrzymaj poprzednia sesje.");return;}
         if(!ethernet.Text.StartsWith("192.168.1.88 | ")){Print("Ustaw Ethernet 192.168.1.88/24, odswiez liste i wybierz ten adres.");return;}
         byte[] image;
         try{
