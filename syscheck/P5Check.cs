@@ -65,6 +65,9 @@ class P5Check {
             Regex.Replace(shell,@"(\\*)""",m=>m.Groups[1].Value+m.Groups[1].Value+"\\\"")+"\"";
         var config=new ProcessStartInfo(ssh,args){UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true};
         if(file!=null) Check(file);
+        // Framework builds the stdin writer with Console.InputEncoding and
+        // flushes its preamble before BaseStream becomes available.
+        Console.InputEncoding=new UTF8Encoding(false);
         using(var p=Process.Start(config)) {
             var output=p.StandardOutput.ReadToEndAsync();
             var sender=System.Threading.Tasks.Task.Run(delegate {
