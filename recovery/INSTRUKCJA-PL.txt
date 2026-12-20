@@ -1,0 +1,43 @@
+Cudy P5 EU V1.0 • LuCI Recovery • WERSJA EKSPERYMENTALNA
+Oryginalny układ 128 MiB NAND, dwa sloty po 36 MiB, 256 MiB RAM.
+Brak testu na fizycznym P5. Pomyłka grozi utratą ustawień i dostępu do routera.
+
+LuCI-ONLY/recovery.bin to pełny obraz OpenWrt typu sysupgrade dla cudy,p5.
+Nazwa służy wyłącznie do identyfikacji w tej paczce. Nie umieszczaj jej w TFTP!
+To nie jest plik Cudy R21 ani obraz startujący automatycznie po wciśnięciu RESET.
+RAM-ONLY/*.itb to initramfs do oddzielnego testu wyłącznie w obsługiwanym trybie
+rozruchu RAM. Nigdy nie wgrywaj go jako aktualizacji ani nie zmieniaj na BIN.
+
+1. Użyj kabla LAN i stabilnego zasilania. Upewnij się, że masz sprawną drogę
+   odzyskiwania i kopie partycji urządzenia poza P5. W LuCI zapisz kopię konfiguracji.
+   System > Backup / Flash Firmware > Generate archive nie kopiuje całej NAND.
+2. W PowerShell w katalogu paczki sprawdź sumę i porównaj ją z SHA256SUMS.
+   Get-FileHash .\LuCI-ONLY\recovery.bin -Algorithm SHA256
+3. Przed zapisem wykonaj dołączony test. Zastąp ADRES_P5 aktualnym IP routera.
+   Zweryfikuj klucz hosta i używaj tylko własnego połączenia administracyjnego.
+   scp -O .\p5-check.sh root@ADRES_P5:/tmp/p5-check.sh
+   scp -O .\LuCI-ONLY\recovery.bin root@ADRES_P5:/tmp/p5-luci-sysupgrade.bin
+   ssh root@ADRES_P5 sh /tmp/p5-check.sh
+   Test używa RAM, sprawdza cudy,p5, qualcommax/ipq50xx, partycje, sumę obrazu
+   i sysupgrade -T. Nie uruchamia zapisu. Sprawdź wolne miejsce w /tmp przed
+   kopiowaniem. Po teście usuń jego pliki z RAM przed kolejnym przesłaniem.
+   ssh root@ADRES_P5 rm -f /tmp/p5-check.sh /tmp/p5-luci-sysupgrade.bin
+4. STOP przy błędzie, ostrzeżeniu o podpisie lub niezgodności, R21, ubootmod,
+   innym profilu lub braku kopii bezpieczeństwa. Nie używaj Force upgrade.
+   PASS nie potwierdza rozruchu, sprzętu ani możliwości odzyskania urządzenia.
+5. Przy zgodnej instalacji i świadomej decyzji o aktualizacji otwórz w LuCI
+   System > Backup / Flash Firmware > Flash image. Wybierz LuCI-ONLY/recovery.bin.
+   Sprawdź ponownie sumę SHA-256 i komunikaty LuCI. Przy zmianie dystrybucji
+   nie przenoś starych ustawień w ciemno. Reset konfiguracji może zmienić adres
+   panelu. Zapis zastępuje system i może zaktualizować wybór slotu BOOTCONFIG.
+   Nie odłączaj zasilania podczas zapisu i restartu.
+6. Po uruchomieniu ustaw hasło administratora, sprawdź LAN i Wi-Fi. System >
+   P5 LuCI Recovery prowadzi do standardowej aktualizacji kolejnych zgodnych
+   obrazów sysupgrade. Tryb AP skonfiguruj osobno. Nie wyłączaj DHCP przed
+   przygotowaniem adresu zarządzania.
+
+Brak strony /admin/system/flash w bieżącym LuCI
+Sprawdź po SSH „ubus call system board”, „cat /proc/mtd” i dostępność pakietu
+luci-mod-system w repozytorium tej samej wersji systemu. Gdy system to oryginalny
+Cudy R21 lub nie ma zgodnego mechanizmu sysupgrade, zatrzymaj się.
+Nie próbuj TFTP z tym plikiem. Nie zapisuj niczego bezpośrednio do MTD.

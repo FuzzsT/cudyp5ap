@@ -1,0 +1,12 @@
+{
+  "p5-aio-board": {
+    "description": "Read board identity and firmware target for the P5 recovery panel",
+    "read": {
+      "ubus": {
+        "system": [
+          "board"
+        ]
+      }
+    }
+  }
+}

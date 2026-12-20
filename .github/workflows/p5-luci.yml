@@ -1,0 +1,128 @@
+name: P5 LuCI Recovery - dual-slot OpenWrt
+on:
+  workflow_dispatch:
+  push:
+    branches: [p5-ap-tftpd64]
+    paths:
+      - '.github/workflows/p5-luci.yml'
+      - 'recovery/build.config'
+      - 'overlay/**'
+permissions:
+  contents: read
+concurrency:
+  group: p5-luci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: project
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MayorBug/openwrtP5nss
+          ref: 1a6329b4ebb86e72c63fcda00831829531c8ed38
+          path: builder
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MayorBug/openwrt
+          ref: 56f098cc883ef33fe6ae5167c709027b91b6a9a5
+          path: openwrt
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install build and image inspection tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib gettext git glibc-source libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd device-tree-compiler squashfs-tools
+          df -h .
+      - name: Select cudy_p5 only, pin feeds and install the LuCI view
+        run: |
+          set -euo pipefail
+          ci=builder/.github/ci/p5
+          sed -i '/^CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y$/d' "$ci/p5.config"
+          sed -i 's|openwrt-repo.git;main|openwrt-repo.git^6f8f5622abf4fd5dadfc8686081ebdf94a1f1a64|' "$ci/feeds.conf"
+          cat project/recovery/build.config >> "$ci/p5.config"
+          sh "$ci/prepare.sh" "$PWD/openwrt"
+          grep -Fx CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_cudy_p5=y openwrt/.config
+          if grep -E '^CONFIG_TARGET_.*DEVICE_.*=y$' openwrt/.config | grep -q 'ubootmod'; then exit 1; fi
+          grep -Fx CONFIG_PACKAGE_luci-base=y openwrt/.config
+          grep -Fx CONFIG_PACKAGE_luci-i18n-base-pl=y openwrt/.config
+          test "$(git -C openwrt/feeds/wwand rev-parse HEAD)" = 6f8f5622abf4fd5dadfc8686081ebdf94a1f1a64
+          cp openwrt/.config resolved.config
+          for dir in project builder openwrt openwrt/feeds/*; do
+            if [ -d "$dir/.git" ]; then echo "$dir $(git -C "$dir" rev-parse HEAD)"; fi
+          done | tee revisions.txt
+          for name in p5-aio-status p5-ap-preview; do
+            sh -n "project/overlay/usr/sbin/$name"
+            install -Dm755 "project/overlay/usr/sbin/$name" "openwrt/files/usr/sbin/$name"
+          done
+          for f in usr/share/luci/menu.d/p5-aio.json usr/share/rpcd/acl.d/p5-aio.json www/luci-static/resources/view/system/p5-aio.js; do
+            install -Dm644 "project/overlay/$f" "openwrt/files/$f"
+          done
+          node --check project/overlay/www/luci-static/resources/view/system/p5-aio.js
+      - name: Cache compiled images for rechecking this source commit
+        id: previous
+        uses: actions/cache/restore@v4
+        with:
+          path: compiled/
+          key: p5-luci-build-${{ hashFiles('project/overlay/**', 'project/recovery/build.config', 'resolved.config', 'openwrt/feeds.conf', 'openwrt/.github/ci/ipq50xx/common.config', 'builder/.github/ci/p5/prepare.sh') }}-56f098cc-1a6329b4
+      - name: Compile OpenWrt, LuCI, NSS, PL translations and both images
+        if: steps.previous.outputs.cache-hit != 'true'
+        working-directory: openwrt
+        run: |
+          set -euo pipefail
+          monitor() {
+            local command_pid result=0
+            "$@" >> ../build.log 2>&1 &
+            command_pid=$!
+            while kill -0 "$command_pid" 2>/dev/null; do
+              sleep 30
+              date -u
+              tail -n 5 ../build.log
+              df -h .
+            done
+            wait "$command_pid" || result=$?
+            return "$result"
+          }
+          monitor make download -j8 || echo "Retry missing downloads during compilation"
+          monitor make -j"$(nproc)" || monitor make -j1 V=s || { tail -n 140 ../build.log; exit 1; }
+          target=bin/targets/qualcommax/ipq50xx
+          mkdir ../compiled
+          cp "$target"/openwrt-qualcommax-ipq50xx-cudy_p5-{initramfs-uImage.itb,squashfs-sysupgrade.bin} "$target"/*.manifest "$target"/*.buildinfo ../compiled/
+          cp staging_dir/host/bin/fwtool ../compiled/
+          cp ../revisions.txt ../compiled/
+      - uses: actions/cache/save@v4
+        if: steps.previous.outputs.cache-hit != 'true'
+        with:
+          path: compiled/
+          key: ${{ steps.previous.outputs.cache-primary-key }}
+      - name: Inspect metadata, FIT, SquashFS, LuCI and ACL before packaging
+        run: |
+          set -euo pipefail
+          python3 project/recovery/verify.py compiled output
+          cp project/recovery/INSTRUKCJA-PL.txt output/
+          sh -n output/p5-check.sh
+          cd output
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-LuCI-Recovery-OpenWrt-dual-slot-EXPERIMENTAL
+          path: output/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: P5-LuCI-build-diagnostics
+          path: |
+            build.log
+            resolved.config
+            revisions.txt
+          if-no-files-found: warn
