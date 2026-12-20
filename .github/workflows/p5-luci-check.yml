@@ -1,0 +1,43 @@
+name: P5 LuCI checks - no device writes
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/p5-luci-check.yml'
+      - 'recovery/**'
+      - 'overlay/www/**'
+      - 'overlay/usr/share/**'
+  pull_request:
+    paths:
+      - '.github/workflows/p5-luci-check.yml'
+      - 'recovery/**'
+      - 'overlay/www/**'
+      - 'overlay/usr/share/**'
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: openwrt/fwtool
+          ref: 04cd252e4e9394ffacd51f56f1f124abc534f715
+          path: host-fwtool
+          persist-credentials: false
+      - name: Build matching fwtool, install inspection utilities
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends device-tree-compiler squashfs-tools busybox-static
+          cmake -S host-fwtool -B host-tools
+          cmake --build host-tools
+      - name: Test LuCI view and BusyBox preflight with faulty inputs
+        run: |
+          node recovery/test-view.cjs
+          python3 recovery/test-check.py
+      - name: Exercise corrupt and reference images
+        run: python3 recovery/test-images.py host-tools/fwtool
