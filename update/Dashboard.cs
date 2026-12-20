@@ -184,7 +184,7 @@ partial class Dashboard : Form {
         }
     }
     public Dashboard(string[] args){
-        Text="Cudy P5 AIO 1.11.0 | AP i Tftpd64";
+        Text="Cudy P5 AIO 1.11.1 | AP i Tftpd64";
         Size=new Size(1040,790); MinimumSize=new Size(760,540);
         Font=new Font("Segoe UI",10);
         AutoScaleMode=AutoScaleMode.Font;

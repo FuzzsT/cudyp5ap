@@ -31,7 +31,7 @@ jobs:
           set -euo pipefail
           mkdir release
           cd incoming
-          for folder in Cudy-P5-LuCI-Recovery-OpenWrt-dual-slot-EXPERIMENTAL Cudy-P5-Web-Recovery-RAM-and-bootloader-CANDIDATE Cudy-P5-AIO-v1.11.0-Windows; do
+          for folder in Cudy-P5-LuCI-Recovery-OpenWrt-dual-slot-EXPERIMENTAL Cudy-P5-Web-Recovery-RAM-and-bootloader-CANDIDATE Cudy-P5-AIO-v1.11.1-Windows; do
             test -d "$folder"
             (cd "$folder" && zip -qr "../../release/$folder.zip" .)
           done

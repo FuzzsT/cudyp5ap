@@ -157,7 +157,7 @@ internal sealed class TemporaryAddress {
         return true;
     }
 
-    internal static ulong CheckAdapter(Guid selected, ApPlan plan) {
+    internal static ulong CheckAdapter(Guid selected, ApPlan plan, bool allowSelectedGateway = false) {
         bool present = false;
         foreach (var nic in NetworkInterface.GetAllNetworkInterfaces()) {
             if (nic.OperationalStatus != OperationalStatus.Up ||
@@ -170,7 +170,7 @@ internal sealed class TemporaryAddress {
                     !nic.Supports(NetworkInterfaceComponent.IPv4))
                     throw new InvalidOperationException("Wybierz aktywną kartę Ethernet z IPv4.");
                 foreach (var gateway in props.GatewayAddresses) {
-                    if (gateway.Address.AddressFamily==AddressFamily.InterNetwork &&
+                    if (!allowSelectedGateway && gateway.Address.AddressFamily==AddressFamily.InterNetwork &&
                         !gateway.Address.Equals(IPAddress.Any))
                         throw new InvalidOperationException("Ta karta ma już bramę IPv4. Użyj bezpośredniego kabla do LAN P5 i sprawdź obecny dostęp przed zmianami.");
                 }

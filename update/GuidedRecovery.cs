@@ -44,7 +44,7 @@ internal sealed class GuidedRecovery : Form {
         var panel=new FlowLayoutPanel { Dock=DockStyle.Fill,Padding=new Padding(14),WrapContents=false,FlowDirection=FlowDirection.TopDown,AutoScroll=true };
         Controls.Add(panel);
         panel.Controls.Add(new Label { AutoSize=true,MaximumSize=new Size(480,0),
-            Text="Oryginalny R21 2.4.27 dla fabrycznego P5 EU V1.0. Podłącz tylko kabel PC → LAN P5 i odłącz P5 od innych sieci. Najpierw włącz P5, wybierz kartę Ethernet. Po komunikacie GOTOWE dopiero uruchom procedurę recovery RESET. Wgrywanie zależy od bootloadera." });
+            Text="Oryginalny R21 2.4.27 dla fabrycznego P5 EU V1.0. Podłącz tylko kabel PC → LAN P5 i odłącz P5 od innych sieci. Zachowujemy istniejące IP, DHCP, bramę i DNS. Najpierw włącz P5, wybierz kartę Ethernet. Po komunikacie GOTOWE dopiero uruchom procedurę recovery RESET. Wgrywanie zależy od bootloadera." });
         foreach(var nic in NetworkInterface.GetAllNetworkInterfaces()) {
             Guid id;
             if(nic.NetworkInterfaceType==NetworkInterfaceType.Ethernet &&
@@ -80,7 +80,7 @@ internal sealed class GuidedRecovery : Form {
         var elapsed=Stopwatch.StartNew();
         token.CancelAfter(480000);
         try {
-            ulong luid=TemporaryAddress.CheckAdapter(card.Id,RecoveryPlan);
+            ulong luid=TemporaryAddress.CheckAdapter(card.Id,RecoveryPlan,true);
             address=new TemporaryAddress(new WindowsAddressStore(),WindowsAddressStore.ForPlan(luid,RecoveryPlan));
             address.Begin();
             while(!address.Ready()) {

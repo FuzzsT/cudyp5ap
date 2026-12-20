@@ -15,10 +15,14 @@ class Tests {
         Console.WriteLine("PASS "+label);
     }
     static void Transfer(int size,bool drop){
+        byte[] data=new byte[size];new Random(7).NextBytes(data);
+        TransferBytes(data,drop);
+    }
+    static void TransferBytes(byte[] data,bool drop){
+        int size=data.Length;
         using(var client=new UdpClient(new IPEndPoint(IPAddress.Loopback,0))){
             client.Client.ReceiveTimeout=4000;
             var addr=(IPEndPoint)client.Client.LocalEndPoint;
-            byte[] data=new byte[size];new Random(7).NextBytes(data);
             var job=Task.Run(()=>Ram.Send(IPAddress.Loopback,addr,data,CancellationToken.None,350));
             IPEndPoint src=null;
             for(int id=1;id<=size/512+1;id++){
@@ -356,7 +360,7 @@ class Tests {
 
     static void Forms(){
         using(var form=new Dashboard(new string[0])){
-            Check(form.Text.Contains("1.11.0"),"construct Windows dashboard");
+            Check(form.Text.Contains("1.11.1"),"construct Windows dashboard");
             form.Show();
             Application.DoEvents();
             TabControl tabs=null;
@@ -465,6 +469,8 @@ class Tests {
             Check(File.ReadAllText(Path.Combine(kit.Root,"SHA256SUMS")).Contains(StockRecovery.BinHash),"hash list provided");
             byte[] data=StockRecovery.Local(Path.Combine(kit.Served,"recovery.bin"));
             Check(data.Length==StockRecovery.BinSize,"pinned Cudy ZIP and inner BIN SHA-256");
+            TransferBytes(data,false);
+            Check(true,"full original R21 over built-in TFTP sender (loopback)");
             string output=StockRecovery.Export(data,dir);
             var folder=Path.GetDirectoryName(output);
             Check(Path.GetFileName(output)=="recovery.bin" && Directory.GetFileSystemEntries(folder).Length==1,"isolated TFTP folder");
