@@ -28,7 +28,7 @@ permissions:
   actions: read
 concurrency:
   group: p5-go-release-${{ inputs.release_tag || 'p5-aio-go-v2.1.0-rc3' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   windows_test:
