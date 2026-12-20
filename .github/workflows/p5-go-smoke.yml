@@ -1,0 +1,35 @@
+name: P5 Go release browser smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [p5-go-release-v2]
+    paths: ['goapp/smoke.cjs','.github/workflows/p5-go-smoke.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50680547255
+          name: P5-Go-AIO-release-assets
+          path: release
+      - run: |
+          (cd release && sha256sum -c SHA256SUMS)
+          unzip -q release/Cudy-P5-AIO-p5-aio-go-v2.0.0-rc1.zip -d kit
+          chmod +x kit/P5-Go-linux-x64
+          npm install --prefix "$RUNNER_TEMP/p5-browser" --no-audit --no-fund playwright@1.61.1
+          "$RUNNER_TEMP/p5-browser/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/p5-browser/node_modules" node goapp/smoke.cjs kit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Go-AIO-browser-preview
+          path: p5-ui-smoke.png
+          if-no-files-found: error

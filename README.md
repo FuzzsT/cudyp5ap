@@ -2,7 +2,17 @@
 
 Experimental project targeting Cudy P5 EU V1.0. No hardware-validated flashable image is available yet.
 
-## Windows AIO 1.10.0
+## Cudy P5 Go AIO 2.0 RC1
+
+[Public experimental Releases](https://github.com/FuzzsT/cudyp5ap/releases/tag/p5-aio-go-v2.0.0-rc1) · [Complete AIO ZIP](https://github.com/FuzzsT/cudyp5ap/releases/download/p5-aio-go-v2.0.0-rc1/Cudy-P5-AIO-p5-aio-go-v2.0.0-rc1.zip) · [Go Windows x64/x86](https://github.com/FuzzsT/cudyp5ap/releases/download/p5-aio-go-v2.0.0-rc1/P5-Go-Windows.zip)
+
+The release contains verified NSS OpenWrt images from run [50648001684](https://github.com/FuzzsT/cudyp5ap/actions/runs/50648001684), compiled Web Recovery, and a standalone Go TFTP utility. [Build and transfer tests](https://github.com/FuzzsT/cudyp5ap/actions/runs/50680547255) performed a full 22,807,419-byte original R21 transfer over loopback and x64/x86 Windows IP Helper software-loopback tests. No physical router test was performed.
+
+**Stock R21 and Invalid signature:** use the named RAM ELF via UART/bootelf for the initial Web Recovery session. The stock RESET TFTP format cannot be produced by renaming a custom image. Keep the two-slot layout, back up NAND, boot the matching initramfs through Web Recovery, and check the new sysupgrade using `sysupgrade -T` before updating. See [Polish instructions](goapp/README-PL.txt).
+
+The [new NSS build](https://github.com/FuzzsT/cudyp5ap/actions/runs/50680672387) builds all three OpenWrt formats, checks package manifests and image layouts, adds an authenticated LuCI AP staging view, and publishes a new experimental prerelease after successful Go and firmware checks. The already released RC1 has an AP plan and separate AP staging script, while its compiled firmware is from the earlier successful full build.
+
+## Windows AIO 1.10.0 (legacy)
 
 [Download the Windows x64/x86 build](https://github.com/FuzzsT/cudyp5ap/actions/runs/50646449804/artifacts/17374262955) · [Instructions in Polish](update/README.md) · [Build and transfer tests](https://github.com/FuzzsT/cudyp5ap/actions/runs/50646449804)
 

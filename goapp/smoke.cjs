@@ -1,0 +1,64 @@
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { chromium } = require('playwright');
+
+async function main() {
+  const root=path.resolve(process.argv[2]);
+  const child=spawn(path.join(root,'P5-Go-linux-x64'),[],{stdio:['ignore','pipe','pipe']});
+  let browser;
+  try {
+    const url=await new Promise((resolve,reject)=>{
+      let output='';
+      const timer=setTimeout(()=>reject(new Error('no local URL: '+output)),10000);
+      child.stdout.on('data',data=>{
+        output+=data;
+        const m=output.match(/http:\/\/127\.0\.0\.1:\d+\/s\/[a-f0-9]+\/?/);
+        if(m){clearTimeout(timer);resolve(m[0]);}
+      });
+      child.once('error',reject);child.once('exit',code=>{clearTimeout(timer);reject(new Error('app exited '+code));});
+    });
+    browser=await chromium.launch({headless:true});
+    const page=await browser.newPage({acceptDownloads:true});
+    const errors=[];page.on('pageerror',err=>errors.push(String(err)));
+    await page.goto(url);
+    await page.locator('#file').setInputFiles(path.join(root,'Firmware/LuCI-ONLY/recovery.bin'));
+    await page.waitForFunction(()=>document.querySelector('#info').textContent.includes('ZWERYFIKOWANY | luci'));
+    assert.equal(await page.locator('#start').isDisabled(),true);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#save').click()]);
+    assert.equal(download.suggestedFilename(),'recovery.bin');
+    const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+    assert.equal(hash(await download.path()),hash(path.join(root,'Firmware/LuCI-ONLY/recovery.bin')));
+    console.log('PASS browser: selected OpenWrt and exported byte-for-byte LuCI recovery; TFTP disabled');
+
+    const find=(dir,name)=>{
+      for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+        const p=path.join(dir,entry.name);
+        if(entry.isDirectory()){const result=find(p,name);if(result)return result;}
+        else if(entry.name===name)return p;
+      }
+    };
+    const elf=find(path.join(root,'Web-Recovery'),'p5-ramtest-NOT-FOR-FLASH.elf');
+    await page.locator('#file').setInputFiles(elf);
+    await page.waitForFunction(()=>document.querySelector('#info').textContent.includes('ZWERYFIKOWANY | ram'));
+    await page.locator('#confirm').check();
+    console.log('PASS browser: RAM ELF selected and recovery instructions visible');
+    await page.locator('summary').filter({hasText:'Plan AP i test panelu'}).click();
+    await page.locator('#plan').click();
+    await page.waitForFunction(()=>document.querySelector('#apout').textContent.startsWith('Plan poprawny'));
+    await page.locator('#ap').fill('192.168.1.110');
+    await page.locator('#plan').click();
+    await page.waitForFunction(()=>document.querySelector('#apout').textContent.startsWith('STOP:'));
+    await page.locator('summary').filter({hasText:'Sprawdź log'}).click();
+    await page.locator('#loginput').fill('RRQ recovery.bin\\nInvalid signature');
+    await page.locator('#analyse').click();
+    assert.match(await page.locator('#diagnosis').textContent(),/Błąd podpisu/);
+    await page.screenshot({path:'p5-ui-smoke.png',fullPage:true});
+    assert.deepEqual(errors,[]);
+    console.log('PASS browser: AP plan, conflict, UART signature diagnosis, no JS error');
+    await page.locator('#exit').click();
+  } finally { if(browser)await browser.close();child.kill(); }
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});
