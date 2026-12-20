@@ -356,7 +356,7 @@ class Tests {
 
     static void Forms(){
         using(var form=new Dashboard(new string[0])){
-            Check(form.Text.Contains("1.10.0"),"construct Windows dashboard");
+            Check(form.Text.Contains("1.11.0"),"construct Windows dashboard");
             form.Show();
             Application.DoEvents();
             TabControl tabs=null;
