@@ -1,0 +1,28 @@
+#!/bin/sh
+# Stage changes for LuCI's timed Save & Apply. No permanent writes here.
+set -eu
+fail() { echo "$*" >&2; exit 1; }
+get() { uci -q get "$1" || true; }
+[ "$(id -u)" = 0 ] || fail "Run as root"
+[ "$(cat /tmp/sysinfo/board_name)" = cudy,p5 ] || fail "Expected standard cudy,p5"
+[ "$(get network.lan.device)" = br-lan ] || fail "Check LAN bridge"
+[ "$(get dhcp.lan.interface)" = lan ] || fail "Check DHCP layout"
+[ "$(get network.lan.proto)" = static ] || fail "Expected static LAN management"
+[ -n "$(get network.lan.ipaddr)" ] || fail "Missing management address"
+[ -z "$(uci changes)" ] || fail "Resolve pending UCI changes first"
+echo "Keep br-lan and management IP $(get network.lan.ipaddr). Check subnet and conflicts first."
+echo "Disable LAN DHCPv4, DHCPv6, RA and NDP. WAN and wireless settings unchanged."
+case "${1:---preview}" in
+  --preview) exit 0 ;;
+  --stage) ;;
+  *) fail "Use --preview or --stage" ;;
+esac
+trap 'uci -q revert dhcp || true' EXIT
+trap 'exit 1' HUP INT TERM
+for option in ignore=1 dhcpv4=disabled dhcpv6=disabled ra=disabled ndp=disabled; do
+  uci set "dhcp.lan.$option"
+  [ "$(get "dhcp.lan.${option%%=*}")" = "${option#*=}" ] || fail "Verification failed"
+done
+uci changes dhcp
+trap - EXIT HUP INT TERM
+echo "Review in LuCI. Use timed Save & Apply or discard with uci revert dhcp."
