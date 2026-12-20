@@ -95,6 +95,7 @@ partial class Dashboard : Form {
     bool busy;
     [STAThread] static void Main(string[] args) {
         Application.EnableVisualStyles();
+        if(args.Length>0 && args[0]=="/guided-recovery"){GuidedRecovery.Run(args);return;}
         if(args.Length>0 && args[0]=="/temporary-ap"){
             TemporaryWindow.Run(args);
             return;
@@ -183,7 +184,7 @@ partial class Dashboard : Form {
         }
     }
     public Dashboard(string[] args){
-        Text="Cudy P5 AIO 1.10.0 | AP i Tftpd64";
+        Text="Cudy P5 AIO 1.11.0 | AP i Tftpd64";
         Size=new Size(1040,790); MinimumSize=new Size(760,540);
         Font=new Font("Segoe UI",10);
         AutoScaleMode=AutoScaleMode.Font;
@@ -236,6 +237,7 @@ partial class Dashboard : Form {
         Add("ZIP lub BIN > recovery.bin",()=>PrepareStock(false));
         Add("Pobierz R21 > recovery.bin",()=>PrepareStock(true));
         LabelFor("04   SERWER TFTPD");
+        Add("Recovery R21 | auto IP + TFTP",StartGuidedRecovery);
         Add("Kopiuj folder TFTP",CopyTftpFolder);
         Add("Test sieci dla Tftpd64",CheckTftpd);
         Add("Pobierz Tftpd 4.74 | ZIP",()=>Process.Start(Jounin.Releases));
@@ -253,6 +255,9 @@ partial class Dashboard : Form {
             if(MessageBox.Show("Czy router uruchomil juz OpenWrt? Dla firmware Cudy wybierz Nie.","Panel",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)Open("/cgi-bin/luci/admin/system/flash");
             else Open("/cgi-bin/luci/admin/system/autoupgrade");
         });
+        Add("P5 LuCI Recovery",()=>Open("/cgi-bin/luci/admin/system/p5-aio-update"));
+        Add("Kompilacje OpenWrt + LuCI",()=>Process.Start("https://github.com/FuzzsT/cudyp5ap/actions/workflows/p5-luci.yml"));
+        Add("Kompilacje Web Recovery",()=>Process.Start("https://github.com/FuzzsT/cudyp5ap/actions/workflows/p5-web-recovery.yml"));
         Page("Monitor");
         LabelFor("MONITOR I UART");
         ethernet.Width=242;ethernet.DropDownStyle=ComboBoxStyle.DropDownList;menu.Controls.Add(ethernet);

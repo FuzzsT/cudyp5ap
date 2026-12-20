@@ -471,7 +471,10 @@ class Tests {
             Check(StockRecovery.Local(output).Length==StockRecovery.BinSize,"reopened stock file "+StockRecovery.BinHash);
             string again=StockRecovery.Export(data,dir);
             Check(output!=again && File.Exists(output),"no overwrite");
+            string originalCrc=Ram.Crc(data);
             data[data.Length-1]^=1;
+            Check(Ram.Crc(data)!=originalCrc && Jounin.Hash(data)!=StockRecovery.BinHash,"modified payload CRC and SHA both differ");
+            File.WriteAllBytes(Path.Combine(dir,"changed-checksums.txt"),Ram.Crc(data)+" "+Jounin.Hash(data));
             Reject<InvalidDataException>(()=>StockRecovery.Export(data,dir),"one-byte change rejected");
             Check(Directory.GetDirectories(dir).Length==3,"no partial output");
             string zip64=Path.Combine(kit.Root,OfflineKit.Name64);
@@ -526,8 +529,11 @@ class Tests {
         Check(Checks.Private("192.168.10.1") && !Checks.Private("8.8.8.8") && !Checks.Private("192.168.10.1/test"),"LAN address");
         byte[] rrq=Encoding.ASCII.GetBytes("\0\u0001recovery.bin\0octet\0blksize\01468\0");
         Check(Checks.Request(rrq)=="recovery.bin","read request");
+        Check(GuidedRecovery.Allowed(IPAddress.Parse("192.168.1.1"),rrq),"stock recovery exact source and name");
+        Check(!GuidedRecovery.Allowed(IPAddress.Parse("192.168.1.2"),rrq),"stock recovery wrong peer");
         rrq[1]=2;
         Check(Checks.Request(rrq)==null,"write ignored");
+        Check(!GuidedRecovery.Allowed(IPAddress.Parse("192.168.1.1"),rrq),"stock recovery write ignored");
         Check(Checks.Request(new byte[3])==null,"truncated request");
         string path=Path.GetTempFileName();
         try {

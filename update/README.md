@@ -95,3 +95,10 @@ Istniejąca funkcja testu RAM z konsolą UART jest odrębnym narzędziem ekspery
 W Windows x64 z .NET Framework 4.8 uruchom w PowerShell `./update/build.ps1` z katalogu głównego repozytorium. Skrypt testuje obie architektury i umieszcza pliki w `update/dist`. Test `./update/Tests-x64.exe --check-r21` tworzy tymczasowy pakiet offline z oryginalnych plików, otwiera go ponownie, uruchamia kolejno Tftpd64 i Tftpd32 na adresie 127.0.0.1, sprawdza odebrane bajty i odrzucanie zmienionych plików. Po próbie zamyka swoje procesy i usuwa dane testowe. Paczka aplikacji nie zawiera obrazów firmware ani zewnętrznych serwerów.
 
 Testy na Windows obejmują przejście przez pięć kroków asystenta z podstawionymi danymi kart i symulację konfliktu IP, zmiany wpisu i utraty połączenia. Osobna próba w GitHub Actions dodaje i usuwa adres testowy wyłącznie na programowym interfejsie pętli zwrotnej. Nie potwierdza działania na fizycznej karcie Ethernet ani przy przełączaniu kabla z P5.
+
+
+## 1.11.0 • Asystent recovery R21
+
+**TFTP → Recovery R21 | auto IP + TFTP**. Wybierz oryginalny ZIP lub BIN, potwierdź uprawnienia Windows, odizolowany kabel i fabryczny układ. Program sprawdza SHA-256, sam dodaje 192.168.1.88/24 na 10 minut lub kończy po 8 minutach sesji, odbiera jedno żądanie recovery.bin od 192.168.1.1 i wysyła oryginalne dane. Usuń inne trasy do tej podsieci. Jeśli adres jest już ustawiony, użyj wcześniejszej opcji Tftpd. Nie wyłącza zapory. Zezwól na lokalny TFTP przez zaporę tylko w izolowanej sieci. Zamknięcie kończy sesję i usuwa dodany adres. Urządzenie wykonuje właściwy zapis po akceptacji podpisu. Nie wyłączaj zasilania po zakończeniu transferu. Funkcja wymaga fizycznego testu.
+
+**Panel → Kompilacje OpenWrt + LuCI** prowadzi do osobnego obrazu LuCI-ONLY/recovery.bin dla aktualizacji działającego OpenWrt. Nie używaj tego pliku z TFTP R21. **Kompilacje Web Recovery** prowadzi do ELF RAM oraz oddzielnego MBN kandydata.

@@ -40,7 +40,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Offline kit, R21 or transfer verification failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: Cudy-P5-AIO-v1.10.0-Windows
+          name: Cudy-P5-AIO-v1.11.0-Windows
           path: |
             update/dist/CudyP5-AIO-x64.exe
             update/dist/CudyP5-AIO-x86.exe
