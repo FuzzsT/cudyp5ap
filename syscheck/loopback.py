@@ -31,12 +31,12 @@ class Server(paramiko.ServerInterface):
         self.cmd=cmd.decode()
         self.ready.set()
         return True
-def run(reject):
+def run(reject,offline=False):
     proc=subprocess.Popen(['.\\P5Check.exe'],stdin=subprocess.PIPE)
     try:
-        proc.stdin.write((addr+'\nTEST\n').encode())
+        proc.stdin.write((addr+(':'+str(port)+'\n\n' if offline else '\nTEST\n')).encode())
         proc.stdin.close()
-        for mode in ('check','test'):
+        for mode in (('check',) if offline else ('check','test')):
             conn,peer=sock.accept()
             assert peer[0]=='127.0.0.1'
             t=paramiko.Transport(conn)
@@ -66,12 +66,20 @@ def run(reject):
             t.close()
         assert proc.wait(timeout=10)==int(reject)
         report=max(P('.').glob('P5-report*.txt'),key=lambda p:p.stat().st_mtime_ns).read_text()
+        if offline:
+            assert 'P5_DUAL_OK' in report and not list(P('.').glob('*.bin'))
+            print('PASS: offline custom port, no BIN')
+            return
         assert ('Invalid image (fixture)' if reject else 'P5_IMAGE_TEST_OK') in report
         print('PASS: Windows OpenSSH, full BIN, report, reject=',reject)
     finally:
         if proc.poll() is None: proc.kill()
 try:
     cfg.write_text(f'Host {addr}\n HostName 127.0.0.1\n Port {port}\n IdentityFile ~/.ssh/p5-ci-key\n IdentitiesOnly yes\n UserKnownHostsFile ~/.ssh/p5-ci-known\n BatchMode yes\n')
+    image=next(P('.').glob('*.bin'))
+    image.rename('saved.tmp')
+    try: run(False,True)
+    finally: P('saved.tmp').rename(image)
     run(False)
     run(True)
 finally:
