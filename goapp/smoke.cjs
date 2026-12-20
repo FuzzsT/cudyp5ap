@@ -22,7 +22,8 @@ async function main() {
     });
     browser=await chromium.launch({headless:true});
     const page=await browser.newPage({acceptDownloads:true});
-    const errors=[];page.on('pageerror',err=>errors.push(String(err)));
+    page.setDefaultTimeout(20000);page.setDefaultNavigationTimeout(20000);
+    const errors=[];page.on('pageerror',err=>{errors.push(String(err));console.error('PAGE ERROR',String(err))});
     await page.goto(url);
     await page.locator('#file').setInputFiles(path.join(root,'Firmware/LuCI-ONLY/recovery.bin'));
     await page.waitForFunction(()=>document.querySelector('#info').textContent.includes('ZWERYFIKOWANY | luci'));
@@ -82,16 +83,20 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector('#info').textContent.includes('ZWERYFIKOWANY | ram'));
     await page.locator('#confirm').check();
     if(process.argv.includes('--uart-edit')){
+      console.log('TEST browser: waiting for ELF plan');
       await page.waitForFunction(()=>document.querySelector('#bootsteps').textContent.includes('tftpboot 0x44000000'));
       assert.match(await page.locator('#bootexpect').textContent(),/CRC32 [A-F0-9]{8}/);
       assert.equal(await page.locator('#bootnext').isDisabled(),true);
       await page.locator('summary').filter({hasText:'Edytor firmware'}).click();
+      console.log('TEST browser: HEX preview');
       await page.locator('#hexread').click();
       await page.waitForFunction(()=>document.querySelector('#hexout').textContent.includes('7f 45 4c 46'));
       const original=fs.readFileSync(elf);
       await page.locator('#patches').fill('0x0: 7f -> 7e');
+      console.log('TEST browser: apply HEX patch');
       await page.locator('#editapply').click();
-      await page.waitForFunction(()=>document.querySelector('#editout').textContent.includes('Kopia robocza'));
+      await page.waitForFunction(()=>!document.querySelector('#editdownload').classList.contains('disabled'),undefined,{timeout:15000});
+      console.log('TEST browser: edited copy ready');
       const [edited]=await Promise.all([page.waitForEvent('download'),page.locator('#editdownload').click()]);
       assert.equal(edited.suggestedFilename(),'p5-edited-NOT-VERIFIED.bin');
       const target=Buffer.from(original);target[0]=0x7e;
