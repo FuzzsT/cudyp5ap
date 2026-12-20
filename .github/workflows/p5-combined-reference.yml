@@ -1,0 +1,80 @@
+name: P5 combined reference kit
+on:
+  workflow_dispatch:
+  push:
+    branches: [p5-ap-tftpd64]
+    paths: ['.github/workflows/p5-combined-reference.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  combine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50647726180
+          name: Cudy-P5-AIO-v1.11.0-Windows
+          path: kit/Windows
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50647233149
+          name: Cudy-P5-Web-Recovery-RAM-and-bootloader-CANDIDATE
+          path: kit/Web-Recovery
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50647838425
+          name: Cudy-P5-MAYORBUG-reference-dual-slot
+          path: kit/OpenWrt-REFERENCE
+      - name: Verify the independent manifests and compute transport CRCs
+        run: |
+          set -euo pipefail
+          (cd kit/OpenWrt-REFERENCE && sha256sum -c SHA256SUMS)
+          find kit/Web-Recovery -name SHA256SUMS -print0 | while IFS= read -r -d '' f; do (cd "$(dirname "$f")" && sha256sum -c SHA256SUMS); done
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, zlib
+          root = Path('kit')
+          win = root/'Windows'
+          for line in (win/'SHA256SUMS').read_text().splitlines():
+              digest, name = line.split(maxsplit=1)
+              assert hashlib.sha256((win/name.strip()).read_bytes()).hexdigest().lower() == digest.lower(), name
+          elf = list((root/'Web-Recovery').rglob('p5-ramtest-NOT-FOR-FLASH.elf'))
+          mbn = list((root/'Web-Recovery').rglob('p5-uboot.mbn'))
+          assert len(elf) == len(mbn) == 1
+          e = elf[0].read_bytes()
+          digest = hashlib.sha256(e).hexdigest()
+          pinned = '56ff7582a0c47807115b62d92aa84dcd170c19b470b1e93d2fbadd09e7e00523'
+          lines = ['Format / board validation and vendor signatures are distinct from transport CRC.',
+                   'RAM image matches Windows built-in upstream reference: '+str(digest==pinned)]
+          for f in sorted(root.rglob('*')):
+              if f.suffix.lower() not in ('.elf','.mbn','.bin','.itb','.ubi'): continue
+              data = f.read_bytes()
+              lines.append('%08X  %d  %s  %s' % (zlib.crc32(data),len(data),hashlib.sha256(data).hexdigest(),f.relative_to(root)))
+          (root/'CRC32-SHA256.txt').write_text('\n'.join(lines)+'\n')
+          print('\n'.join(lines))
+          PY
+          cat > kit/README-PL.txt <<'EOF'
+          Windows/START.cmd - AIO x64/x86, w tym Recovery R21 auto IP + TFTP.
+          Web-Recovery - nowe, skompilowane Web Recovery; ELF jest wyłącznie do RAM, MBN kandydat do instalacji.
+          OpenWrt-REFERENCE - przypięty upstream MayorBug z sumami; nie jest nową kompilacją FuzzsT.
+          OpenWrt-REFERENCE/LuCI-ONLY/recovery.bin - wyłącznie aktualizacja w zgodnym OpenWrt.
+          OpenWrt-REFERENCE/RAM-ONLY - ITB do obsługiwanego rozruchu RAM.
+          OpenWrt-REFERENCE/WEB-RECOVERY-ONLY - UBI do zgodnego Web Recovery.
+          Oryginalny podpisany plik R21 do TFTP przygotuj lokalnie przez AIO. Nie jest dystrybuowany w tej paczce.
+          Przed użyciem sprawdź SHA-256, CRC32 i stan NAND, zachowaj kopie partycji oraz sprawny UART.
+          Jeżeli nowy ELF różni się od przypiętego w AIO, użyj Tftpd ręcznie zgodnie z instrukcją upstream
+          https://github.com/MayorBug/ubootP5webui/blob/f9eb1c0627936c8cf33da6e466560b80da407636/INSTALL.md
+          Nie podmieniaj ELF/MBN/ITB/UBI pod nazwą stockowego recovery.bin.
+          Testy CI nie potwierdzają działania na Twoim fizycznym P5. Nie używaj Force na błędach podpisu i zgodności.
+          EOF
+          (cd kit && find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-AIO-1.11.0-WebRecovery-OpenWrt-REFERENCE
+          path: kit/
+          if-no-files-found: error
