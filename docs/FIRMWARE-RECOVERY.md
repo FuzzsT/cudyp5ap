@@ -15,3 +15,11 @@ External recovery: https://github.com/MayorBug/ubootP5webui/releases
 MayorBug documents factory UBI uploads matching the current layout, limited to 32 MiB in recovery, and initramfs RAM boot. The RAM-test ELF is not a flash image. Stock dual-slot and full NAND layouts are not interchangeable. Stock-slot factory writes and conversion back to stock are reported as simulated only. Recovery requires separate validation on the actual device. Do not expose recovery to WAN.
 
 CI requires luci and luci-mod-system. This is native LuCI integration, not a new custom flashing backend. Hardware and browser acceptance tests remain pending.
+
+## Hash and transfer checks
+
+CRC32 checks a transfer for accidental corruption. SHA-256 compares the complete image with a trusted reference digest. Neither provides the manufacturer private signing key. Editing an image and updating its CRC or hash produces new local checksums, but does not restore a valid manufacturer signature. The CI mutation test flips a byte and rejects the changed R21 even when local checksum information is regenerated. No physical router signature validation has been run.
+
+The Web Recovery workflow builds both upstream images with pinned source and toolchain and executes the upstream backend and browser tests. The ELF is RAM-only, starts via the documented UART/bootelf route, and must not be renamed to recovery.bin. The MBN remains a separate bootloader candidate. Direct factory UBI flashing on the original dual layout is only simulated upstream. Use the RAM boot and matching LuCI sysupgrade route for the original layout.
+
+The source build sets cudy_p5 only and includes P5 LuCI Recovery, authenticated standard LuCI flash route, Polish language, NSS and modem packages. Always check that sysupgrade -T accepts the image on the actual device. Do not force flash. The upstream OpenWrt upgrade routine may update the redundant bootconfig records. Firmware upgrades require current backups and working recovery.

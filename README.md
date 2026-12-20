@@ -2,7 +2,18 @@
 
 Experimental project targeting Cudy P5 EU V1.0. No hardware-validated flashable image is available yet.
 
-## Windows AIO 1.10.0
+## P5 Recovery / OpenWrt AIO 1.11.1 — 20 Dec 2026
+
+- [Windows AIO 1.11.1 x64/x86](https://github.com/FuzzsT/cudyp5ap/actions/runs/50648255864/artifacts/17375266697) – new stock recovery assistant with temporary LAN IP and full built-in TFTP loopback test. PJO2 Tftpd64/32 remain available.
+- [Fresh Web Recovery build](https://github.com/FuzzsT/cudyp5ap/actions/runs/50647233149/artifacts/17374676865) – upstream commit `f9eb1c0627936c8cf33da6e466560b80da407636`, RAM ELF and separate bootloader candidate, backend and browser tests.
+- [Pinned upstream OpenWrt reference kit](https://github.com/FuzzsT/cudyp5ap/actions/runs/50647838425/artifacts/17375495570) – dual-slot LuCI sysupgrade, initramfs and factory UBI. It does not contain our new LuCI overlay.
+- [Source compilation including custom LuCI overlay](https://github.com/FuzzsT/cudyp5ap/actions/runs/50646772797) and [next build with all three formats](https://github.com/FuzzsT/cudyp5ap/actions/runs/50648001684).
+- [No-write preflight and image tests](https://github.com/FuzzsT/cudyp5ap/actions/runs/50648001655).
+- [Release workflow](.github/workflows/p5-release.yml) builds all three components from source when a `p5-v*` tag is pushed. Artifacts are experimental. Public prerelease publication occurs only for a version tag or explicit publish input.
+
+For an existing, compatible OpenWrt installation, use `LuCI-ONLY/recovery.bin` with the native System > Backup / Flash Firmware path after the bundled `p5-check.sh` succeeds. See [Polish instructions](recovery/INSTRUKCJA-PL.txt). For a stock bootloader use Windows AIO to prepare the original R21 recovery file. The same file name denotes two different formats in their respective folders. Do not mix them.
+
+## Windows AIO 1.10.0 (previous version)
 
 [Download the Windows x64/x86 build](https://github.com/FuzzsT/cudyp5ap/actions/runs/50646449804/artifacts/17374262955) · [Instructions in Polish](update/README.md) · [Build and transfer tests](https://github.com/FuzzsT/cudyp5ap/actions/runs/50646449804)
 
