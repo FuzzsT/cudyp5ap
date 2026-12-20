@@ -9,11 +9,11 @@ on:
     inputs:
       firmware_run:
         description: Completed verified firmware workflow run
-        default: '50648001684'
+        default: '50680672387'
         type: string
       release_tag:
         description: Experimental release tag
-        default: 'p5-aio-go-v2.0.0-rc1.2'
+        default: 'p5-aio-go-v2.0.0-rc2.1'
         type: string
   workflow_call:
     inputs:
@@ -27,7 +27,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: p5-go-release-${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc1.2' }}
+  group: p5-go-release-${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc2.1' }}
   cancel-in-progress: false
 
 jobs:
@@ -68,7 +68,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.firmware_run || '50648001684' }}
+          run-id: ${{ inputs.firmware_run || '50680672387' }}
           name: Cudy-P5-LuCI-Recovery-OpenWrt-dual-slot-EXPERIMENTAL
           path: inputs/firmware
       - name: Download independently compiled Web Recovery
@@ -97,8 +97,8 @@ jobs:
           file ../dist/Windows/*.exe ../dist/P5-Go-linux-x64
       - name: Make the release assets
         env:
-          FIRMWARE_RUN: ${{ inputs.firmware_run || '50648001684' }}
-          RELEASE_TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc1.2' }}
+          FIRMWARE_RUN: ${{ inputs.firmware_run || '50680672387' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc2.1' }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^p5-aio-go-v[0-9A-Za-z.-]+$ ]]
@@ -160,7 +160,7 @@ jobs:
       - name: Publish explicitly experimental GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc1.2' }}
+          TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.0.0-rc2.1' }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^p5-aio-go-v[0-9A-Za-z.-]+$ ]]
@@ -171,7 +171,7 @@ jobs:
           fi
           cat > notes.txt <<'EOF'
           Eksperymentalna kompilacja Cudy P5 EU V1.0, cudy_p5, dwa sloty NAND.
-          Zawiera OpenWrt NSS z LuCI (sysupgrade, initramfs i UBI), świeży Web Recovery z RAM i program Go Windows x64/x86 z TFTP, kontrolą SHA-256/CRC32 i planem AP.
+          Zawiera OpenWrt NSS z LuCI (sysupgrade, initramfs i UBI; natywny ekran AP w kompilacji RC2), świeży Web Recovery z RAM i program Go Windows x64/x86 z TFTP, kontrolą SHA-256/CRC32 i planem AP.
           Aplikacja ma lokalny tryb porównywania dwóch obrazów wraz z raportem JSON (bez zmiany TFTP).
           TFTP obsługuje także własny fabryczny BIN potwierdzony przez użytkownika, pod nazwą recovery.bin bez modyfikacji, oraz diagnostykę UDP 69 bez wysyłania firmware.
           Fabryczny R21 nie akceptuje custom recovery.bin przez RESET. recovery-LuCI-ONLY.bin używaj tylko w zgodnym LuCI. Web Recovery ELF uruchamiaj przez UART z RAM zgodnie z README-PL.txt.
