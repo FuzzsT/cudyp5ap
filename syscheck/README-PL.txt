@@ -1,4 +1,9 @@
-P5Check 1.0 RC3 | Windows x64 | .NET Framework 4.8 | OpenSSH Client do testu
+P5Check 1.0 RC4 | Windows x64 | .NET Framework 4.8 | OpenSSH Client do testu
+Przeciagnij plik TXT lub LOG (do 2 MiB, UTF-8 lub UTF-16 z BOM) na P5Check.exe.
+W tym trybie program tylko czyta lokalny log. Nie wysyla go, nie laczy sie z SSH,
+nie pobiera BIN i nie przepisuje pliku. Wynik zawiera kody i numery wierszy.
+UNKNOWN oznacza brak dopasowania. IMAGE nie rozstrzyga przyczyny odrzucenia.
+W zwyklym trybie SSH numery w podpowiedzi dotycza biezacego wyniku polecenia.
 Rozpakuj ZIP do nowego folderu z prawem zapisu i uruchom P5Check.exe.
 Podaj adres IP lub IP:port, aby wykonac diagnostyke SSH bez pobierania BIN.
 Po sprawdzeniu routera ENTER konczy diagnostyke. TEST uruchamia kontrole obrazu.
@@ -23,6 +28,6 @@ Ponownie sprawdz model i wynik walidacji. Przy zmianie dystrybucji nie przenos u
 Test nie gwarantuje startu. Nie ma gwarancji odzyskania bez UART.
 To gotowy build NSS bez przygotowanej konfiguracji AP; skonfiguruj AP w LuCI.
 
-RC3 zapisuje P5-report-*.txt obok EXE po podaniu adresu LAN.
+RC4 zapisuje P5-report-*.txt obok EXE po podaniu adresu LAN.
 Raport zawiera wynik polecen z routera i kod SSH. Sprawdz tresc przed wyslaniem.
 Haslo wpisuj tylko w komunikacie klienta SSH. Limit polaczenia i przesylania 150 sekund na etap.

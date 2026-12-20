@@ -65,11 +65,19 @@ class P5Check {
         if(!File.Exists(ssh)) throw new Exception("Zainstaluj klienta OpenSSH Windows.");
         string args="-T "+(port==22?"":"-p "+port+" ")+"-o ConnectTimeout=10 -o StrictHostKeyChecking=ask root@"+Host(host)+" \""+
             Regex.Replace(shell,@"(\\*)""",m=>m.Groups[1].Value+m.Groups[1].Value+"\\\"")+"\"";
-        var config=new ProcessStartInfo(ssh,args){UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true};
+        var config=new ProcessStartInfo(ssh,args){UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
         if(file!=null) Check(file);
         // Framework builds the stdin writer with Console.InputEncoding and
         // flushes its preamble before BaseStream becomes available.
         using(var p=Process.Start(config)) {
+            var errors=new StringBuilder();
+            p.ErrorDataReceived+=delegate(object source,DataReceivedEventArgs e) {
+                if(e.Data!=null) {
+                    Console.Error.WriteLine(e.Data);
+                    if(errors.Length<32768) errors.AppendLine(e.Data);
+                }
+            };
+            p.BeginErrorReadLine();
             var output=p.StandardOutput.ReadToEndAsync();
             var sender=System.Threading.Tasks.Task.Run(delegate {
                 using(var input=p.StandardInput.BaseStream) {
@@ -81,10 +89,12 @@ class P5Check {
                 p.WaitForExit(5000);
                 throw new Exception("Timeout SSH (150 s), sprawdz polaczenie i wolne miejsce w /tmp.");
             }
+            p.WaitForExit();
             if(!output.Wait(5000)) throw new Exception("Brak konca raportu SSH.");
             string result=output.Result;
             Log(result);
             Log("SSH exit: "+p.ExitCode);
+            if(p.ExitCode!=0) Log(Diagnosis.Explain(result+Environment.NewLine+errors.ToString()));
             if(p.ExitCode==255) throw new Exception("Blad SSH. Sprawdz adres, port "+port+", klucz hosta i dostep root.");
             string marker=file==null?"P5_DUAL_OK":"P5_IMAGE_TEST_OK";
             if(p.ExitCode!=0 || !Array.Exists(result.Split('\n'),line=>line.Trim()==marker))
@@ -101,6 +111,11 @@ class P5Check {
             Console.WriteLine("Nie dla fabrycznego panelu Cudy, TFTP ani ubootmod.");
             if(args.Length>1) throw new Exception("Podaj jeden plik.");
             if(ci) {Prepare(null);return 0;}
+            if(args.Length==1) {
+                string ext=Path.GetExtension(args[0]).ToLowerInvariant();
+                if(ext==".txt" || ext==".log") {Diagnosis.Read(args[0]);return 0;}
+            }
+            Console.WriteLine("Aby przeanalizowac raport offline, przeciagnij TXT lub LOG na P5Check.exe.");
             string path=args.Length==1 ? Prepare(args[0]) : null;
             Console.WriteLine("Diagnostyka SSH bez pobierania: wpisz IP lub IP:port, np. 192.168.1.1:22.");
             Console.Write("ENTER = tylko przygotuj BIN | adres: ");
@@ -113,7 +128,7 @@ class P5Check {
             host=Host(parts[0]);
             report=Path.Combine(root,"P5-report-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".txt");
             Console.WriteLine("Raport: "+report);
-            Log("P5Check RC3 | test platformy | SSH");
+            Log("P5Check RC4 | test platformy | SSH");
             Test(host,null);
             Console.Write("ENTER = koniec diagnostyki | TEST = przygotuj BIN, wyslij do /tmp i wykonaj sysupgrade -T: ");
             if(Console.ReadLine()!="TEST") return 0;

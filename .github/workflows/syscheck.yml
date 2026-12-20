@@ -1,8 +1,8 @@
 name: P5 sysupgrade Windows check
 on:
   push:
-    branches: [p5-sysupgrade-check-3]
-    paths: ['syscheck/**','.github/workflows/syscheck.yml']
+    branches: [p5-auto-creator-1]
+    paths: ['creator/**', 'update/StockRecovery.cs', 'syscheck/**','.github/workflows/syscheck.yml']
 permissions:
   contents: read
 jobs:
@@ -57,16 +57,40 @@ jobs:
       - name: Compile and verify genuine and damaged downloads
         run: |
           mkdir dist
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /resource:syscheck\check.sh,check.sh /out:dist\P5Check.exe syscheck\P5Check.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /resource:syscheck\check.sh,check.sh /out:dist\P5Check.exe syscheck\P5Check.cs syscheck\Diagnosis.cs
           if ($LASTEXITCODE) {throw 'compiler'}
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /out:dist\P5Creator.exe creator\Creator.cs update\StockRecovery.cs
+          if ($LASTEXITCODE) {throw 'creator compile'}
           Copy-Item syscheck/README-PL.txt dist/
-          Compress-Archive dist/* P5Check-Windows-x64.zip
-          Expand-Archive P5Check-Windows-x64.zip 'Check P5'
+          Compress-Archive dist/* P5-Auto-Creator-Windows-x64.zip
+          Expand-Archive P5-Auto-Creator-Windows-x64.zip 'Check P5'
           cd 'Check P5'
+          function Test-Export([string]$file,[int]$expected) {
+            $r=Start-Process -FilePath '.\P5Creator.exe' -ArgumentList @('--export',$file) -Wait -PassThru
+            if ($r.ExitCode -ne $expected) { throw "export failed $file" }
+          }
+          Test-Export '--download' 0
+          $oem=@(Get-ChildItem P5-R21-TFTP-*/recovery.bin)
+          if ($oem.Count -ne 1) {throw 'OEM missing'}
+          Copy-Item $oem[0].FullName test.bin
+          Test-Export 'test.bin' 0
+          $stream=[IO.File]::Open((Resolve-Path test.bin).Path,'Open')
+          $stream.WriteByte(0)
+          $stream.Close()
+          Test-Export 'test.bin' 1
+          Remove-Item test.bin
+          $oem=@(Get-ChildItem P5-R21-TFTP-*/recovery.bin)
+          if ($oem.Count -ne 2) {throw 'unexpected export'}
+          foreach ($o in $oem) {
+            if ((Get-FileHash $o.FullName).Hash -ne '4d5d440dbc1a8b86922422eede3cddf349ea11b52806e71cc2112a282f131b62') {throw 'invalid OEM'}
+          }
+          python ../syscheck/logtests.py
+          if ($LASTEXITCODE) {throw 'log tests'}
           ./P5Check.exe --prepare
           if ($LASTEXITCODE) {throw 'download'}
           $bin = (Get-ChildItem *.bin).FullName
           if ((Get-FileHash $bin).Hash -ne '8f1d9861ff93befe9c33d90d02af3abcdceef06478f173df519aad223d50c022') {throw 'hash'}
+          Test-Export (Split-Path $bin -Leaf) 1
           python -m pip install --quiet paramiko==3.5.1
           if ($LASTEXITCODE) {throw 'dependency'}
           python ../syscheck/loopback.py
@@ -80,7 +104,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: P5Check
-          path: P5Check-Windows-x64.zip
+          path: P5-Auto-Creator-Windows-x64.zip
           if-no-files-found: error
   release:
     needs: [layout,windows]
@@ -97,12 +121,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          zip=P5Check-Windows-x64.zip
+          zip=P5-Auto-Creator-Windows-x64.zip
           unzip -t "$zip"
           sha256sum "$zip" > SHA256SUMS
           cat >notes <<'EOF'
-          Windows x64. RC3 pozwala sprawdzić router bez pobierania BIN. Wpisz IP lub IP:port, po diagnostyce naciśnij ENTER, aby zakończyć bez transferu. Rozpakuj ZIP i uruchom P5Check.exe. Przygotowuje oryginalny [BIN MayorBug p5-46165681280-1](https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin) z kontrolą SHA256 i opcjonalnym testem sysupgrade -T przez SSH. Dotyczy już działającego OpenWrt cudy,p5 z dwoma slotami 36 MiB. Bez automatycznej instalacji. Nie dla fabrycznego panelu Cudy, TFTP ani ubootmod. RC3 zapisuje raport P5-report-*.txt. Testy CI obejmują przesłanie całego BIN przez Windows OpenSSH do lokalnego serwera testowego oraz symulację układu, bez fizycznego P5. Zachowaj kopie zapasowe. Przy ostrzeżeniu przerwij.
+          Rozpakuj ZIP i uruchom P5Creator.exe. Wybierz oryginalny P5 R21 2.4.27 ZIP lub BIN albo pobierz go z Cudy. Po kontroli SHA256 program tworzy osobny folder TFTP z recovery.bin. Przywracanie fabryczne może usunąć OpenWrt. Nie odblokowuje instalacji innego systemu.
+
+          Dla działającego OpenWrt cudy,p5 z dwoma slotami 36 MiB użyj przycisku P5Check. Sprawdza obraz MayorBug p5-46165681280-1 przez SSH (sysupgrade -T) bez instalacji. Przerwij przy odrzuceniu. Program nie zawiera firmware ani Tftpd64. Testy Windows i symulacja, bez testu sprzętowego.
           EOF
-          gh release create p5check-v1.0-rc3 --target "$GITHUB_SHA" --prerelease --title "P5Check RC3 • OpenWrt dual • Windows x64" --notes-file notes "$zip" SHA256SUMS
-          gh release download p5check-v1.0-rc3 -p "$zip" -D verify
+          gh release create p5-auto-creator-v1-rc1 --target "$GITHUB_SHA" --prerelease --title "P5 Auto Creator RC1 • R21 Recovery + OpenWrt Check • Windows x64" --notes-file notes "$zip" SHA256SUMS
+          gh release download p5-auto-creator-v1-rc1 -p "$zip" -D verify
           cmp "$zip" "verify/$zip"
