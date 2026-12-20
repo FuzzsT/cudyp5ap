@@ -78,7 +78,19 @@ partial class Dashboard : Form {
     const string Updates="https://github.com/FuzzsT/cudyp5ap/actions/workflows/windows-aio.yml";
     TextBox ip=new TextBox(), log=new TextBox();
     ComboBox layout=new ComboBox(), ethernet=new ComboBox();
-    FlowLayoutPanel menu=new FlowLayoutPanel();
+    readonly TabControl sections = new TabControl { Dock=DockStyle.Left, Width=292 };
+    FlowLayoutPanel menu;
+    void Page(string title) {
+        var page = new TabPage(title) { BackColor=Color.FromArgb(15,28,44) };
+        menu = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(8,6,6,10), WrapContents=false,
+            FlowDirection=FlowDirection.TopDown, AutoScroll=true, BackColor=page.BackColor };
+        page.Controls.Add(menu);
+        sections.TabPages.Add(page);
+    }
+    void SaveReport() {
+        using (var d = new SaveFileDialog { FileName="P5-report.txt", Filter="Tekst|*.txt" })
+            if (d.ShowDialog(this) == DialogResult.OK) File.WriteAllText(d.FileName,log.Text);
+    }
     UdpClient listener;
     bool busy;
     [STAThread] static void Main(string[] args) {
@@ -89,9 +101,15 @@ partial class Dashboard : Form {
         }
         Application.Run(new Dashboard(args));
     }
-    void Print(string s){ log.AppendText(s+"\r\n\r\n"); }
+    void Print(string s) {
+        if (log.TextLength > 1500000) {
+            log.Select(0, 500000);
+            log.SelectedText = "[Pominięto początek długiego raportu]\r\n";
+        }
+        log.AppendText(s+"\r\n\r\n");
+    }
     void Add(string title,Action action) {
-        Button b=new Button{Text=title,Width=224,Height=33,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(34,54,76),ForeColor=Color.White};
+        Button b=new Button{Text=title,Width=242,Height=35,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(34,54,76),ForeColor=Color.White};
         b.Click+=delegate { try{action();}catch(Exception e){Print(e.Message);} };
         menu.Controls.Add(b);
     }
@@ -160,29 +178,40 @@ partial class Dashboard : Form {
         }
     }
     public Dashboard(string[] args){
-        Text="Cudy P5 AIO 1.6.1 | AP i Tftpd64";
+        Text="Cudy P5 AIO 1.7.0 | AP i Tftpd64";
         Size=new Size(1040,790); MinimumSize=new Size(760,540);
         Font=new Font("Segoe UI",10);
-        menu.Dock=DockStyle.Left;menu.Width=265;menu.Padding=new Padding(7);
-        menu.BackColor=Color.FromArgb(15,28,44);menu.FlowDirection=FlowDirection.TopDown;
-        menu.WrapContents=false;menu.AutoScroll=true;
+        AutoScaleMode=AutoScaleMode.Font;
         log.Dock=DockStyle.Fill;log.Multiline=true;log.ReadOnly=true;
         log.ScrollBars=ScrollBars.Vertical;log.MaxLength=2000000;
         log.Font=new Font("Consolas",10);log.BackColor=Color.FromArgb(9,18,30);
         log.ForeColor=Color.FromArgb(154,239,210);
-        Controls.Add(log);Controls.Add(menu);
-        LabelFor("01   PUNKT DOSTEPOWY");
+        var bar = new ToolStrip { Dock=DockStyle.Bottom, GripStyle=ToolStripGripStyle.Hidden, Padding=new Padding(8,4,8,4) };
+        bar.Items.Add("Zapisz raport",null,delegate { try { SaveReport(); } catch(Exception e) { Print(e.Message); } });
+        bar.Items.Add("Wyczyść",null,delegate { log.Clear(); });
+        bar.Items.Add(new ToolStripSeparator());
+        bar.Items.Add("GitHub Actions",null,delegate { try { Process.Start(Updates); } catch(Exception e) { Print(e.Message); } });
+        Controls.Add(log);Controls.Add(sections);Controls.Add(bar);
+        Page("AP");
+        LabelFor("01   SIEĆ GŁÓWNA");
         Add("Plan AP bez flashowania",PlanAp);
-        Add("Sprawdz IP, DHCP i brame",ShowClients);
-        Add("Panel Cudy",()=>Open("/"));
-        LabelFor("02   PROFIL NAND");
-        layout.Width=224;layout.DropDownStyle=ComboBoxStyle.DropDownList;
+        Add("Zapisz plan AP",SavePlan);
+        Add("Wczytaj plan AP",LoadPlan);
+        LabelFor("02   ADRES PANELU CUDY");
+        ip.Text="192.168.10.1";ip.Width=242;menu.Controls.Add(ip);
+        Add("Otwórz aktualny adres",()=>Open("/"));
+        Add("Użyj nowego IP z planu",PanelAfterChange);
+        LabelFor("03   PO PODŁĄCZENIU P5");
+        Add("Test AP",ShowClients);
+        Page("TFTP");
+        LabelFor("01   PROFIL NAND");
+        layout.Width=242;layout.DropDownStyle=ComboBoxStyle.DropDownList;
         layout.Items.AddRange(new object[]{"?","Stock","Mod"});layout.SelectedIndex=0;menu.Controls.Add(layout);
         Add("Wybierz ZIP, BIN, ITB lub UBI",delegate{
             using(var d=new OpenFileDialog{Multiselect=true,Filter="Firmware|*.zip;*.bin;*.itb;*.ubi;*.elf|All|*.*"})
                 if(d.ShowDialog()==DialogResult.OK)Scan(d.FileNames);
         });
-        Add("Sprawdz folder EXE",delegate{
+        Add("Sprawdź folder EXE",delegate{
             var files=new List<string>();
             foreach(string path in Directory.GetFiles(Application.StartupPath)){
                 string ext=Path.GetExtension(path).ToLowerInvariant();
@@ -191,7 +220,7 @@ partial class Dashboard : Form {
             if(files.Count==0) Print("Brak obrazow obok EXE.");
             else Scan(files.ToArray());
         });
-        LabelFor("03   CUDY R21 / TFTPD64");
+        LabelFor("02   CUDY R21 / TFTPD64");
         Add("ZIP lub BIN > recovery.bin",()=>PrepareStock(false));
         Add("Pobierz R21 > recovery.bin",()=>PrepareStock(true));
         Add("Kopiuj folder TFTP",CopyTftpFolder);
@@ -199,32 +228,29 @@ partial class Dashboard : Form {
         Add("Pobierz Tftpd 4.74 | ZIP",()=>Process.Start(Jounin.Releases));
         Add("Start i test Tftpd | ZIP",StartPortable);
         Add("Strona Cudy | P5 1.0",()=>Process.Start(StockRecovery.Vendor));
-        LabelFor("04   ADRES I PANEL");
-        ip.Text="192.168.10.1";ip.Width=224;menu.Controls.Add(ip);
+        Add("Analizuj log Tftpd lub UART",ReadRecoveryLog);
+        Page("Panel");
+        LabelFor("ADRES Z ZAKŁADKI AP");
+        Add("Panel Cudy",()=>Open("/"));
         Add("Ustawienia zaawansowane",()=>Open("/cgi-bin/luci/admin/panel"));
         Add("DHCP",()=>Open("/cgi-bin/luci/admin/services/dhcp/config/general"));
         Add("Diagnostyka Cudy",()=>Open("/cgi-bin/luci/admin/tools"));
         Add("Cudy | Firmware",()=>Open("/cgi-bin/luci/admin/system/autoupgrade"));
-        Add("OpenWrt | Backup i aktualizacja",delegate{
+        Add("OpenWrt | Kopia i aktualizacja",delegate{
             if(MessageBox.Show("Czy router uruchomil juz OpenWrt? Dla firmware Cudy wybierz Nie.","Panel",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)Open("/cgi-bin/luci/admin/system/flash");
             else Open("/cgi-bin/luci/admin/system/autoupgrade");
         });
-        LabelFor("05   MONITOR I UART");
-        ethernet.Width=224;ethernet.DropDownStyle=ComboBoxStyle.DropDownList;menu.Controls.Add(ethernet);
-        Add("Odswiez interfejsy",Network);
-        Add("Monitor | tylko nasluch",Listen);
+        Page("Monitor");
+        LabelFor("MONITOR I UART");
+        ethernet.Width=242;ethernet.DropDownStyle=ComboBoxStyle.DropDownList;menu.Controls.Add(ethernet);
+        Add("Odśwież interfejsy",Network);
+        Add("Monitor | tylko nasłuch",Listen);
         Add("Pobierz ELF | GitHub",()=>Process.Start(Ram.Release));
         Add("TFTP RAM | Start",ServeRam);
         Add("Instrukcja UART",()=>Process.Start("https://github.com/MayorBug/ubootP5webui/blob/main/INSTALL.md"));
         Add("Panel Recovery 192.168.1.1",()=>Process.Start("http://192.168.1.1/"));
         Add("Stop monitora lub RAM",delegate{Stop();if(active==null)ethernet.Enabled=true;});
-        LabelFor("06   NARZEDZIA");
-        Add("Zapisz raport",delegate{
-            using(var d=new SaveFileDialog{FileName="P5-report.txt",Filter="Tekst|*.txt"})
-                if(d.ShowDialog()==DialogResult.OK)File.WriteAllText(d.FileName,log.Text);
-        });
-        Add("Aktualizacje | GitHub",()=>Process.Start(Updates));
-        Add("Wyczysc raport",()=>log.Clear());
+        Add("Analizuj log Tftpd lub UART",ReadRecoveryLog);
         log.AllowDrop=true;
         log.DragEnter+=(s,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;};
         log.DragDrop+=(s,e)=>Scan((string[])e.Data.GetData(DataFormats.FileDrop));
@@ -233,8 +259,8 @@ partial class Dashboard : Form {
             Stop();
         };
         Shown+=delegate{
-            Print("AP na oryginalnym P5: podlacz komputer do glownego routera i wybierz Plan AP. W polu Adres i panel podaj aktualny adres P5.\r\nTftpd64 i recovery sluza do przywracania Cudy. Nie sa potrzebne do AP.");
-            Print("Przeciagnij obrazy tutaj. ? = nieznany uklad NAND.\r\nZgodnosc SHA256 nie potwierdza zgodnosci z routerem.");
+            Print("Cudy P5 EU V1.0   /   R21\r\n\r\n1. Połącz komputer z głównym routerem.\r\n2. Wybierz „Plan AP bez flashowania” i sprawdź adresy.\r\n3. Zapisz plan, ustaw P5 według instrukcji i uruchom „Test AP”.");
+            Print("TFTP służy do przywracania oryginalnego systemu. Przeciągnij obraz tutaj, aby sprawdzić sumy. W zakładce TFTP możesz też przeanalizować log.");
             try{Network();}catch(Exception e){Print(e.Message);}
             if(args.Length>0)Scan(args);
         };

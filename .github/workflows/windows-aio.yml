@@ -22,11 +22,6 @@ jobs:
       - name: Test and compile Windows Forms x64 and x86
         shell: pwsh
         run: ./update/build.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Cudy-P5-AIO-v1.6.1-Windows
-          path: update/dist/
-          if-no-files-found: error
       - name: Verify stock R21 with Tftpd64 and Tftpd32 portable on loopback
         if: github.event_name != 'pull_request'
         shell: pwsh
@@ -41,3 +36,13 @@ jobs:
           # The harness pins both ZIP digests before loading the portable server.
           & .\update\Tests-x64.exe --check-r21 @archives
           if ($LASTEXITCODE) { throw 'R21 download or export verification failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-AIO-v1.7.0-Windows
+          path: |
+            update/dist/CudyP5-AIO-x64.exe
+            update/dist/CudyP5-AIO-x86.exe
+            update/dist/START.cmd
+            update/dist/README.md
+            update/dist/SHA256SUMS
+          if-no-files-found: error

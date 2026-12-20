@@ -1,17 +1,21 @@
-# Cudy P5 AIO 1.6.1 dla Windows
+# Cudy P5 AIO 1.7.0 dla Windows
 
-Narzędzie dla Cudy P5 EU V1.0, R21. Wymaga .NET Framework 4.8. Rozpakuj ZIP, sprawdź SHA256SUMS i uruchom CudyP5-AIO-x64.exe na Windows 64-bit lub CudyP5-AIO-x86.exe na 32-bit. Pliki EXE są niepodpisane. [Kompilacje Windows na GitHubie](https://github.com/FuzzsT/cudyp5ap/actions/workflows/windows-aio.yml).
+Narzędzie dla Cudy P5 EU V1.0, R21. Wymaga .NET Framework 4.8. Rozpakuj całą paczkę Windows, sprawdź SHA256SUMS i uruchom **START.cmd**. Skrypt wybierze wersję x64 albo x86. Możesz również uruchomić właściwy EXE bezpośrednio. Pliki EXE są niepodpisane. [Kompilacje Windows na GitHubie](https://github.com/FuzzsT/cudyp5ap/actions/workflows/windows-aio.yml).
+
+Jeżeli masz ZIP z kodem repozytorium, rozpakuj go do zapisywalnego folderu i otwórz **update → START.cmd**. Skrypt kompiluje program lokalnie z plików źródłowych przy użyciu kompilatora .NET Framework i uruchamia go z folderu `local`. Nie zmienia zasad PowerShell. Aplikacja nie instaluje usług i nie zapisuje ustawień routera.
 
 ## Chcę używać P5 jako AP
 
 Jeśli działa fabryczny panel, zostaw firmware bez zmian. [Cudy w odpowiedzi dla Steve’a o P5](https://www.cudy.com/en-eu/blogs/faq/how-to-configure-cudy-wi-fi-router-as-an-access-point?page=10) opisuje ręczną konfigurację. [Menu P5](https://docs.cudy.com/user_guide/4g5g_router/p5/) może nie zawierać osobnej opcji AP.
 
-1. Na komputerze podłączonym do głównego routera otwórz **Plan AP bez flashowania**. Wybierz właściwą kartę albo wpisz bramę, maskę i IP komputera. Podaj zakres DHCP z panelu głównego routera i wolny adres dla P5. Dla bramy 192.168.1.1, maski 255.255.255.0 i puli 192.168.1.100–200 przykładem jest 192.168.1.2, o ile wolny. Sprawdź również rezerwacje i pozostałe urządzenia statyczne. Aplikacja nie wykrywa wszystkich zajętych IP.
-2. Zapisz plan przyciskiem **Zapisz raport**. Odłącz P5 od innych sieci. Podłącz komputer do LAN P5 i zaloguj się pod dotychczasowym adresem (fabrycznie http://192.168.10.1/). Zachowaj lokalnie kopię konfiguracji w **Backup/Restore**. Ustaw zabezpieczenia i nazwę głównej sieci Wi-Fi. Do testu nadaj jej inną nazwę niż na głównym routerze.
-3. W **Advanced Settings → Network → LAN** ustaw wybrany adres i maskę. Po zapisaniu połącz się ponownie i otwórz nowy adres P5. Gdy komputer nie uzyska pasującego adresu, na odizolowanym kablu ustaw mu tymczasowo inny wolny adres w tej samej podsieci.
+1. Na komputerze podłączonym do głównego routera otwórz **Plan AP bez flashowania**. Wybierz właściwą kartę albo wpisz bramę, maskę i IP komputera. Podaj zakres DHCP z panelu głównego routera i wolny adres dla P5. Dla bramy 192.168.1.1, maski 255.255.255.0 i puli 192.168.1.100–200 przykładem jest 192.168.1.2, o ile wolny. Sprawdź również rezerwacje i pozostałe urządzenia statyczne. Aplikacja nie wykrywa wszystkich zajętych IP. W polu serwera DHCP sprawdź adres wykryty na głównej sieci. Brama i serwer DHCP mogą mieć różne adresy. Jeśli nie znasz serwera, zostaw to pole puste.
+2. Kliknij **Zapisz plan AP** i zachowaj plik .p5ap. Zawiera tylko adresy i maskę. Przy kolejnym uruchomieniu wybierz **Wczytaj plan AP**. Przycisk **Zapisz raport** zapisuje czytelną instrukcję i wyniki testów. Odłącz P5 od innych sieci. Podłącz komputer do LAN P5 i zaloguj się pod dotychczasowym adresem (fabrycznie http://192.168.10.1/). Zachowaj lokalnie kopię konfiguracji w **Backup/Restore**. Ustaw zabezpieczenia i nazwę głównej sieci Wi-Fi. Do testu nadaj jej inną nazwę niż na głównym routerze.
+3. W **Advanced Settings → Network → LAN** ustaw wybrany adres i maskę. Po zapisaniu połącz się ponownie i wybierz **Użyj nowego IP z planu**. Przycisk otwiera przeglądarkę i zmienia adres używany przez skróty w zakładce Panel. Gdy komputer nie uzyska pasującego adresu, na odizolowanym kablu ustaw mu tymczasowo inny wolny adres w tej samej podsieci.
 4. W **Advanced Settings → Network → DHCP Server** wyłącz serwer na P5 i zapisz. Sprawdź, czy P5 nie rozgłasza własnej bramy IPv6 i nie prowadzi drugiego serwera DHCPv6. Zachowaj usługę DHCP głównego routera. Nie wyłączaj zapory.
-5. Połącz **LAN głównego routera → LAN P5** jednym kablem. Pozostaw WAN pusty. Przywróć na komputerze poprzednie ustawienia, do testu użyj klienta z DHCP. Połącz się tylko z Wi-Fi P5. Użyj **Sprawdz IP, DHCP i brame**. Zweryfikuj dzierżawę na głównym routerze, bramę, DNS, Internet i dostęp do nowego adresu P5. Powtórz po restarcie i na obu pasmach Wi-Fi.
+5. Połącz **LAN głównego routera → LAN P5** jednym kablem. Pozostaw WAN pusty. Przywróć na komputerze poprzednie ustawienia, do testu użyj klienta z DHCP. Połącz się tylko z Wi-Fi P5. Użyj **Test AP**. Zweryfikuj dzierżawę na głównym routerze, bramę, DNS, Internet i dostęp do nowego adresu P5. Powtórz po restarcie i na obu pasmach Wi-Fi.
 6. Jeśli klienci dostają złą bramę, odłącz kabel między routerami. Sprawdź DHCP, IPv6 i użyte porty. Aby wrócić, na izolowanym LAN ustaw adres komputera pasujący do nowej podsieci P5 i przywróć kopię w panelu. Dotychczasowy routing 5G i automatyczne przełączanie WAN nie zapewniają zapasowego łącza dla klientów głównego routera w tym układzie.
+
+Wynik **ZGODNE** oznacza, że wpisy IPv4 na jednej karcie pasują do planu. **SPRAWDŹ** pojawia się m.in. dla kilku aktywnych połączeń, braku wzorca serwera DHCP, ręcznego IP lub możliwej rezerwacji poza pulą. **BŁĄD** wskazuje na konflikt, brak prawidłowego adresu albo rozbieżność z planem. Widok bez wczytanego planu pokazuje same parametry. Test nie rozpoznaje nadajnika Wi-Fi. Na czas próby użyj oddzielnego SSID P5 i odłącz pozostałe karty testowe.
 
 Plan pozostaje lokalny. Program nie loguje się do routera ani nie zapisuje ustawień. Dodatkowe adresy i ustawienia zależą od wersji panelu. [Instrukcja LAN i DHCP](https://docs.cudy.com/user_guide/4g5g_router/advanced_settings_network/).
 
@@ -30,6 +34,12 @@ Recovery może nadpisać firmware i ustawienia. Wykonuj tylko w razie potrzeby, 
 ### Ręczne użycie Tftpd64
 
 Zamiast przycisku startu możesz użyć własnej instalacji. W [Tftpd64 4.74](https://github.com/PJO2/tftpd64/releases/tag/v4.74) wybór **Server interfaces** kopiuje adres do schowka. Aby ograniczyć ruch, w **Settings → TFTP** ustaw powiązanie serwera z 192.168.1.88 i tryb tylko do odczytu. Włącz wyłącznie TFTP Server, wyłącz DHCP. W **Current Directory** wskaż dokładnie wygenerowany podfolder za pomocą **Kopiuj folder TFTP**. Nigdy nie udostępniaj całego folderu Pobrane. Zastosuj ustawienia, w razie potrzeby ponownie uruchom serwer.
+
+## Diagnostyka odrzucenia pliku
+
+Z zakładki **TFTP** albo **Monitor** wybierz **Analizuj log Tftpd lub UART**. Wskaż .txt albo .log w UTF-8 lub UTF-16 z BOM, do 2 MiB. Zapisz jedną próbę na plik. Analizator korzysta z angielskich komunikatów Tftpd 4.74 i typowych błędów konsoli. Podsumowanie pomija oryginalne linie. Zlicza odczyty recovery.bin, porównuje liczbę bajtów z R21 i sygnalizuje m.in. brak ACK, kłopot z plikiem lub błąd podpisu.
+
+Zgodna liczba bajtów ani obecność innego klienta w logu nie dowodzą, że P5 przyjął obraz. Komunikat o błędzie podpisu jest powodem do wstrzymania prób nawet przy zakończonym przesyłaniu. Analizator nie identyfikuje sprzętu i nie modyfikuje pliku.
 
 ## Analiza i diagnostyka
 

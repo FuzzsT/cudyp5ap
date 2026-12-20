@@ -5,6 +5,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
+
 class Tests {
     static void Check(bool ok,string label){
         if(!ok)throw new Exception(label);
@@ -38,16 +40,104 @@ class Tests {
     }
     static void Plans(){
         const string gw="192.168.1.1",mask="255.255.255.0",lo="192.168.1.100",hi="192.168.1.200",pc="192.168.1.129";
-        Check(ApPlan.Create(gw,mask,lo,hi,"192.168.1.2",pc).Contains("http://192.168.1.2/"),"AP plan /24");
-        Check(ApPlan.Create("10.0.5.1","255.255.254.0","10.0.4.10","10.0.4.240","10.0.4.255","10.0.4.20").Contains("10.0.4.0"),"AP plan /23");
+        Check(new ApPlan(gw,mask,lo,hi,"192.168.1.2",pc).Instructions.Contains("http://192.168.1.2/"),"AP plan /24");
+        Check(new ApPlan("10.0.5.1","255.255.254.0","10.0.4.10","10.0.4.240","10.0.4.255","10.0.4.20").Instructions.Contains("10.0.4.0"),"AP plan /23");
         foreach(var ap in new[]{gw,lo,hi,"192.168.1.150","192.168.1.0","192.168.1.255","192.168.2.2","192.168.1.02","192.168.1.2/","8.8.8.8","::1",""}) {
-            Reject<ArgumentException>(()=>ApPlan.Create(gw,mask,lo,hi,ap,pc),"reject AP "+ap);
+            Reject<ArgumentException>(()=>new ApPlan(gw,mask,lo,hi,ap,pc),"reject AP "+ap);
         }
-        Reject<ArgumentException>(()=>ApPlan.Create(gw,mask,lo,hi,"192.168.1.5","192.168.1.5"),"PC collision");
-        Reject<ArgumentException>(()=>ApPlan.Create(gw,mask,hi,lo,"192.168.1.2",pc),"reversed pool");
-        Reject<ArgumentException>(()=>ApPlan.Create(gw,mask,gw,hi,"192.168.1.2",pc),"gateway in pool");
+        Reject<ArgumentException>(()=>new ApPlan(gw,mask,lo,hi,"192.168.1.5","192.168.1.5"),"PC collision");
+        Reject<ArgumentException>(()=>new ApPlan(gw,mask,hi,lo,"192.168.1.2",pc),"reversed pool");
+        Reject<ArgumentException>(()=>new ApPlan(gw,mask,gw,hi,"192.168.1.2",pc),"gateway in pool");
         foreach(var m in new[]{"0.0.0.0","255.0.255.0","255.255.255.254","255.255.255.255","255.0.0.0"})
-            Reject<ArgumentException>(()=>ApPlan.Create(gw,m,lo,hi,"192.168.1.2",pc),"mask "+m);
+            Reject<ArgumentException>(()=>new ApPlan(gw,m,lo,hi,"192.168.1.2",pc),"mask "+m);
+    }
+    static void ApComparison(){
+        const string gw="192.168.10.1",mask="255.255.255.0",lo="192.168.10.50",hi="192.168.10.80",pc="192.168.10.51";
+        const string ap="192.168.10.2",dhcp="192.168.10.4";
+        var plan=new ApPlan(gw,mask,lo,hi,ap,pc,dhcp);
+        var item=new ClientAddress { IP=pc, Mask=mask, Gateway=gw, Dhcp=dhcp, Leased=true };
+        Check(plan.Assess(item,false).StartsWith("ZGODNE"),"separate DHCP and gateway");
+        Check(plan.Assess(item,true).StartsWith("SPRAWDŹ"),"multiple interfaces ambiguous");
+        Check(new ApPlan(gw,mask,lo,hi,ap,pc).Assess(item,false).StartsWith("SPRAWDŹ"),"missing DHCP baseline");
+        item.Dhcp=ap;
+        Check(plan.Assess(item,false).Contains("P5 przydziela"),"P5 DHCP server still active");
+        item.Dhcp=gw;
+        Check(plan.Assess(item,false).StartsWith("BŁĄD"),"changed DHCP server");
+        item.Dhcp=dhcp;
+        item.Gateway=ap;
+        Check(plan.Assess(item,false).Contains("P5 pełni"),"P5 still routing");
+        item.Gateway="-";
+        Check(plan.Assess(item,false).StartsWith("BŁĄD"),"missing gateway");
+        item.Gateway=gw; item.Mask="255.255.0.0";
+        Check(plan.Assess(item,false).StartsWith("BŁĄD"),"wrong mask");
+        item.Mask=mask; item.Leased=false;
+        Check(plan.Assess(item,false).StartsWith("SPRAWDŹ"),"static IP");
+        item.Leased=true;
+        foreach (var ip in new[]{ap,gw,dhcp,"169.254.1.9","192.168.11.51","-","192.168.10.255"}) {
+            item.IP=ip;
+            Check(plan.Assess(item,false).StartsWith("BŁĄD"),"bad lease "+ip);
+        }
+        foreach (var ip in new[]{lo,hi}) {
+            item.IP=ip;
+            Check(plan.Assess(item,false).StartsWith("ZGODNE"),"DHCP boundary "+ip);
+        }
+        item.IP="192.168.10.100";
+        Check(plan.Assess(item,false).StartsWith("SPRAWDŹ"),"possible DHCP reservation");
+        Check(ClientAddress.SingleV4(new[]{IPAddress.Any,IPAddress.IPv6Loopback,IPAddress.Parse(gw)})==gw,"IPv4 gateway only");
+        Check(ClientAddress.SingleV4(new[]{IPAddress.Parse(gw),IPAddress.Parse(ap)})=="*","many gateways");
+        Check(ClientAddress.SingleV4(new IPAddress[0])=="-","missing DHCP reported");
+        Check(ApPlan.Parse(plan.Encode()).Instructions==plan.Instructions,"round trip plan");
+        Reject<ArgumentException>(()=>new ApPlan(gw,mask,lo,hi,ap,pc,ap),"P5 conflicts with DHCP");
+        Reject<InvalidDataException>(()=>ApPlan.Parse("P5AP1|broken"),"incomplete plan");
+        Reject<InvalidDataException>(()=>ApPlan.Parse(plan.Encode()+"\nother"),"extra line");
+        Reject<ArgumentException>(()=>ApPlan.Parse(plan.Encode().Replace(ap,"http://example.org")),"invalid imported host");
+        string path=Path.GetTempFileName();
+        try {
+            File.WriteAllText(path,plan.Encode());
+            Check(ApPlan.ReadFile(path).Encode()==plan.Encode(),"plan disk round trip");
+            File.WriteAllBytes(path,new byte[257]);
+            Reject<InvalidDataException>(()=>ApPlan.ReadFile(path),"oversized plan");
+        } finally {File.Delete(path);}
+    }
+    static void LogCases(){
+        const string ok="Connection received from 192.168.1.88 on port 50011\r\nRead request for file <recovery.bin>. Mode octet\r\n<recovery.bin>: sent 44546 blks, 22807419 bytes in 2 s. 0 blks resent\r\n";
+        var a=RecoveryLog.Parse(ok);
+        Check(a.Requests==1 && a.CompleteSizes==1 && a.LocalPeers==1 && a.OtherPeers==0 && !a.SignatureError,"self-test recognised");
+        var b=RecoveryLog.Parse(ok+"Connection received from 192.168.1.1 on port 3500\nInvalid signatures!\nIMEI=000000000000000");
+        Check(b.OtherPeers==1 && b.SignatureError && b.Summary().Contains("STOP"),"device rejection even after complete transfer");
+        Check(!b.Summary().Contains("IMEI") && !b.Summary().Contains("0000000"),"raw log excluded");
+        Check(RecoveryLog.Parse("Bad signature").SignatureError,"signature message");
+        Check(RecoveryLog.Parse("File is invalid").BadImage,"vendor panel message");
+        Check(RecoveryLog.Parse("Read request for file <other.bin>. Mode octet").OtherNames==1,"unexpected request");
+        Check(RecoveryLog.Parse(ok.Replace("22807419","230")).WrongSizes==1,"partial transfer");
+        Check(RecoveryLog.Parse(ok.Replace("22807419","invalid")).FormatError,"bad byte count");
+        Check(RecoveryLog.Parse("MAX RETRIES while waiting for Ack block 20").AckError,"ack loss");
+        Check(RecoveryLog.Parse("File <recovery.bin> : error 2 in system call").FileError,"file access error");
+        Check(RecoveryLog.Parse("unrelated line").CompleteSizes==0,"no inferred upload");
+        Reject<InvalidDataException>(()=>RecoveryLog.Parse("a\0b"),"binary file");
+        Reject<InvalidDataException>(()=>RecoveryLog.Parse(new string('x',RecoveryLog.Limit+1)),"oversized log");
+        string path=Path.GetTempFileName();
+        try{
+            File.WriteAllText(path,ok,Encoding.Unicode);
+            Check(RecoveryLog.ReadFile(path).CompleteSizes==1,"UTF16 Tftpd log");
+        } finally {File.Delete(path);}
+    }
+    static void Forms(){
+        using(var form=new Dashboard(new string[0])){
+            Check(form.Text.Contains("1.7.0"),"construct Windows dashboard");
+            form.Show();
+            Application.DoEvents();
+            TabControl tabs=null;
+            foreach(Control c in form.Controls) if(c is TabControl) tabs=(TabControl)c;
+            Check(tabs!=null && tabs.TabCount==4,"dashboard sections");
+            for(int i=0;i<tabs.TabCount;i++){
+                tabs.SelectedIndex=i;
+                Application.DoEvents();
+                var menu=(FlowLayoutPanel)tabs.SelectedTab.Controls[0];
+                Check(menu.Visible && menu.Controls.Count>0 && !menu.HorizontalScroll.Visible,"usable "+tabs.SelectedTab.Text);
+            }
+            form.Close();
+        }
     }
     static void Recovery(){
         Check(StockRecovery.ValidHost(new Uri(StockRecovery.Url)),"R21 vendor HTTPS");
@@ -107,7 +197,9 @@ class Tests {
         Reject<IOException>(()=>Jounin.Verify(IPAddress.Parse("192.168.1.1"),69),"no TFTP client connection to router");
         Plans();
         Recovery();
-        using(var form=new Dashboard(new string[0])) Check(form.Text.Contains("1.6.1"),"construct Windows dashboard");
+        ApComparison();
+        LogCases();
+        Forms();
         Transfer(512,true);
         Transfer(428652,false);
         Check(Ram.Crc(Encoding.ASCII.GetBytes("123456789"))=="CBF43926","RAM CRC");
