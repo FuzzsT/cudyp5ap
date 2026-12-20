@@ -1,0 +1,99 @@
+name: P5 sysupgrade Windows check
+on:
+  push:
+    branches: [p5-sysupgrade-check-1]
+    paths: ['syscheck/**','.github/workflows/syscheck.yml']
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Simulate standard, rejected, OEM and single layouts
+        run: |
+          set -eu
+          sh -n syscheck/check.sh
+          mkdir fixture
+          cd fixture
+          sed -e 's|/tmp/sysinfo/board_name|board|g;s|/proc/mtd|mtd|g;s|/etc/openwrt_release|release|g;s|/sbin/sysupgrade|./validator|g' ../syscheck/check.sh > test.sh
+          echo cudy,p5 >board
+          echo "DISTRIB_ID='OpenWrt'" >release
+          echo 'mtd10: 02400000 00020000 "rootfs"' >mtd
+          echo 'mtd11: 02400000 00020000 "rootfs_1"' >>mtd
+          cat > validator <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            -h) echo ' -T | --test' ;;
+            -T) test -s "$2" && test ! -f reject ;;
+            *) exit 99 ;;
+          esac
+          EOF
+          chmod +x validator
+          sh test.sh check
+          curl -fLsS --retry 3 'https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin' -o image
+          sh test.sh test <image
+          if echo bad | sh test.sh test; then exit 1; fi
+          touch reject
+          if sh test.sh test <image; then exit 1; fi
+          echo R21 >board
+          if sh test.sh check; then exit 1; fi
+          echo cudy,p5 >board
+          echo 'mtd10: 07840000 00020000 "rootfs"' >mtd
+          if sh test.sh check; then exit 1; fi
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and verify genuine and damaged downloads
+        run: |
+          mkdir dist
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /resource:syscheck\check.sh,check.sh /out:dist\P5Check.exe syscheck\P5Check.cs
+          if ($LASTEXITCODE) {throw 'compiler'}
+          Copy-Item syscheck/README-PL.txt dist/
+          Compress-Archive dist/* P5Check-Windows-x64.zip
+          Expand-Archive P5Check-Windows-x64.zip 'Check P5'
+          cd 'Check P5'
+          ./P5Check.exe --prepare
+          if ($LASTEXITCODE) {throw 'download'}
+          $bin = (Get-ChildItem *.bin).FullName
+          if ((Get-FileHash $bin).Hash -ne '8f1d9861ff93befe9c33d90d02af3abcdceef06478f173df519aad223d50c022') {throw 'hash'}
+          $stream = [IO.File]::Open($bin,'Open')
+          $stream.WriteByte(0)
+          $stream.Close()
+          ./P5Check.exe --prepare
+          if ($LASTEXITCODE -ne 1) {throw 'bad input accepted'}
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P5Check
+          path: P5Check-Windows-x64.zip
+          if-no-files-found: error
+  release:
+    needs: [layout,windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: P5Check
+      - name: Publish and verify
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          zip=P5Check-Windows-x64.zip
+          unzip -t "$zip"
+          sha256sum "$zip" > SHA256SUMS
+          cat >notes <<'EOF'
+          Windows x64. Rozpakuj ZIP i uruchom P5Check.exe. Przygotowuje oryginalny [BIN MayorBug p5-46165681280-1](https://github.com/MayorBug/openwrtP5nss/releases/download/p5-46165681280-1/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin) z kontrolą SHA256 i opcjonalnym testem sysupgrade -T przez SSH. Dotyczy już działającego OpenWrt cudy,p5 z dwoma slotami 36 MiB. Bez automatycznej instalacji. Nie dla fabrycznego panelu Cudy, TFTP ani ubootmod. Testy CI obejmują Windows i symulację układu, bez fizycznego P5. Zachowaj kopie zapasowe. Przy ostrzeżeniu przerwij.
+          EOF
+          gh release create p5check-v1.0-rc1 --target "$GITHUB_SHA" --prerelease --title "P5Check • OpenWrt dual • Windows x64" --notes-file notes "$zip" SHA256SUMS
+          gh release download p5check-v1.0-rc1 -p "$zip" -D verify
+          cmp "$zip" "verify/$zip"
