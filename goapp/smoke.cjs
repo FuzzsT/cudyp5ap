@@ -20,7 +20,7 @@ async function main() {
       });
       child.once('error',reject);child.once('exit',code=>{clearTimeout(timer);reject(new Error('app exited '+code));});
     });
-    browser=await chromium.launch({headless:true});
+    browser=await chromium.launch({headless:true,...(process.env.P5_BROWSER?{executablePath:process.env.P5_BROWSER}:{})});
     const page=await browser.newPage({acceptDownloads:true});
     page.setDefaultTimeout(20000);page.setDefaultNavigationTimeout(20000);
     const errors=[];page.on('pageerror',err=>{errors.push(String(err));console.error('PAGE ERROR',String(err))});

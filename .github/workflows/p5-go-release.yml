@@ -143,7 +143,13 @@ jobs:
           unzip -q release/Cudy-P5-AIO-*.zip -d kit
           chmod +x kit/P5-Go-linux-x64
           npm install --prefix "$RUNNER_TEMP/p5-browser" --no-audit --no-fund playwright@1.61.1
-          "$RUNNER_TEMP/p5-browser/node_modules/.bin/playwright" install --with-deps chromium
+          if command -v google-chrome >/dev/null 2>&1; then
+            export P5_BROWSER="$(command -v google-chrome)"
+          elif command -v chromium >/dev/null 2>&1; then
+            export P5_BROWSER="$(command -v chromium)"
+          else
+            "$RUNNER_TEMP/p5-browser/node_modules/.bin/playwright" install chromium
+          fi
           NODE_PATH="$RUNNER_TEMP/p5-browser/node_modules" node goapp/smoke.cjs kit --compare --tftp --uart-edit
       - uses: actions/upload-artifact@v4
         with:
