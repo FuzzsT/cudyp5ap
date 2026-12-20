@@ -31,7 +31,7 @@ jobs:
           New-Item -ItemType Directory -Path kit-out/RAM-ONLY -Force
           Copy-Item assets/webrecovery.bin kit-out/RAM-ONLY/
           Copy-Item assets/RAM-check.txt,kit/START.txt kit-out/
-          & "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:exe /platform:anycpu /out:kit-out/P5Kit.exe /reference:System.IO.Compression.dll kit/P5Kit.cs update/StockRecovery.cs
+          & "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:exe /platform:anycpu /out:kit-out\P5Kit.exe /reference:System.IO.Compression.dll kit\P5Kit.cs update\StockRecovery.cs
           if ($LASTEXITCODE) {throw 'Compile error'}
           Compress-Archive -Path kit-out/* -DestinationPath assets/P5-TFTP-Windows.zip
           Expand-Archive assets/P5-TFTP-Windows.zip -DestinationPath 'Test P5'
