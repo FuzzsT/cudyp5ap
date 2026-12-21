@@ -1,0 +1,26 @@
+{
+  "p5-aio-board": {
+    "description": "Read board identity and firmware target for the P5 recovery panel",
+    "read": {
+      "ubus": {
+        "system": [
+          "board"
+        ]
+      }
+    }
+  },
+  "p5-ap-config": {
+    "description": "Read the LAN configuration and stage only DHCP options for P5 Access Point",
+    "read": {
+      "uci": [
+        "network",
+        "dhcp"
+      ]
+    },
+    "write": {
+      "uci": [
+        "dhcp"
+      ]
+    }
+  }
+}

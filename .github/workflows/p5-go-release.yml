@@ -1,0 +1,193 @@
+name: Build and publish Cudy P5 Go AIO
+on:
+  push:
+    branches: [p5-go-release-v2]
+    paths:
+      - 'goapp/**'
+      - '.github/workflows/p5-go-release.yml'
+  workflow_dispatch:
+    inputs:
+      firmware_run:
+        description: Completed verified firmware workflow run
+        default: '50680672387'
+        type: string
+      release_tag:
+        description: Experimental release tag
+        default: 'p5-aio-go-v2.1.0-rc3'
+        type: string
+  workflow_call:
+    inputs:
+      firmware_run:
+        required: true
+        type: string
+      release_tag:
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: p5-go-release-${{ inputs.release_tag || 'p5-aio-go-v2.1.0-rc3' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  windows_test:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Test Windows x64 and x86 with IP Helper software loopback
+        working-directory: goapp
+        shell: pwsh
+        run: |
+          $parseErrors = $null
+          $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'SEND-OPENWRT.ps1'),[ref]$tokens,[ref]$parseErrors)
+          if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
+          $env:P5_TEST_IP_HELPER = '1'
+          foreach ($arch in 'amd64','386') {
+            $env:GOARCH = $arch
+            go test -v ./...
+            if ($LASTEXITCODE) { throw "Go Windows $arch test failure" }
+          }
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Download verified, compiled NSS images
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.firmware_run || '50680672387' }}
+          name: Cudy-P5-LuCI-Recovery-OpenWrt-dual-slot-EXPERIMENTAL
+          path: inputs/firmware
+      - name: Download independently compiled Web Recovery
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50648001666
+          name: Cudy-P5-Web-Recovery-RAM-and-bootloader-CANDIDATE
+          path: inputs/web
+      - name: Verify all image digests and generate the embedded catalog
+        run: python3 goapp/pack.py inputs/firmware inputs/web
+      - name: Exercise Go TFTP using original R21 over software loopback
+        working-directory: goapp
+        run: |
+          curl -fLsS --retry 3 --max-time 120 'https://www.cudy.com/cdn/shop/files/P5-R21-2.4.27-20260303-183038-sysupgrade.zip?v=8393908796286737834' -o "$RUNNER_TEMP/r21.zip"
+          P5_TEST_R21="$RUNNER_TEMP/r21.zip" go test -v ./...
+          go vet ./...
+          rm "$RUNNER_TEMP/r21.zip"
+      - name: Compile portable Go applications
+        working-directory: goapp
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../dist/Windows/P5-Go-x64.exe .
+          CGO_ENABLED=0 GOOS=windows GOARCH=386 go build -trimpath -ldflags '-s -w' -o ../dist/Windows/P5-Go-x86.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../dist/P5-Go-linux-x64 .
+          file ../dist/Windows/*.exe ../dist/P5-Go-linux-x64
+      - name: Make the release assets
+        env:
+          FIRMWARE_RUN: ${{ inputs.firmware_run || '50680672387' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.1.0-rc3' }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^p5-aio-go-v[0-9A-Za-z.-]+$ ]]
+          printf 'Project commit: %s\nFirmware build: %s/%s/actions/runs/%s\nWeb Recovery build: %s/%s/actions/runs/50648001666\nGo build: %s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$FIRMWARE_RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > dist/PROVENANCE.txt
+          (cd dist && find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
+          mkdir release
+          (cd dist && zip -q -r "../release/Cudy-P5-AIO-$RELEASE_TAG.zip" .)
+          (cd dist && zip -q -r ../release/OpenWrt-NSS-LuCI-dual-slot.zip Firmware AP README-PL.txt PROVENANCE.txt)
+          (cd dist && zip -q -r ../release/Web-Recovery-RAM.zip Web-Recovery README-PL.txt PROVENANCE.txt)
+          (cd dist && zip -q -r ../release/P5-Go-Windows.zip Windows README-PL.txt PROVENANCE.txt catalog.json)
+          cp dist/Firmware/LuCI-ONLY/*sysupgrade.bin release/
+          cp dist/Firmware/LuCI-ONLY/recovery.bin release/recovery-LuCI-ONLY.bin
+          cp dist/Firmware/RAM-ONLY/*.itb dist/Firmware/WEB-RECOVERY-ONLY/*.ubi release/
+          find dist/Web-Recovery -name p5-ramtest-NOT-FOR-FLASH.elf -exec cp '{}' release/ \;
+          cp dist/README-PL.txt dist/PROVENANCE.txt release/
+          (cd release && sha256sum ./* > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P5-Go-AIO-release-assets
+          path: release/
+          if-no-files-found: error
+  browser:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: P5-Go-AIO-release-assets
+          path: release
+      - name: Test actual packaged UI including recovery comparison and JSON
+        run: |
+          set -euo pipefail
+          (cd release && sha256sum -c SHA256SUMS)
+          unzip -q release/Cudy-P5-AIO-*.zip -d kit
+          chmod +x kit/P5-Go-linux-x64
+          npm install --prefix "$RUNNER_TEMP/p5-browser" --no-audit --no-fund playwright@1.61.1
+          if command -v google-chrome >/dev/null 2>&1; then
+            export P5_BROWSER="$(command -v google-chrome)"
+          elif command -v chromium >/dev/null 2>&1; then
+            export P5_BROWSER="$(command -v chromium)"
+          else
+            "$RUNNER_TEMP/p5-browser/node_modules/.bin/playwright" install chromium
+          fi
+          NODE_PATH="$RUNNER_TEMP/p5-browser/node_modules" node goapp/smoke.cjs kit --compare --tftp --uart-edit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Go-AIO-browser-verified
+          path: p5-ui-smoke.png
+          if-no-files-found: error
+  publish:
+    needs: [windows_test, package, browser]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: P5-Go-AIO-release-assets
+          path: release
+      - name: Publish explicitly experimental GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || 'p5-aio-go-v2.1.0-rc3' }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^p5-aio-go-v[0-9A-Za-z.-]+$ ]]
+          (cd release && sha256sum -c SHA256SUMS)
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; preserve its assets and tag." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cat > notes.txt <<'EOF'
+          Eksperymentalna kompilacja Cudy P5 EU V1.0, cudy_p5, dwa sloty NAND.
+          Zawiera OpenWrt NSS z LuCI (sysupgrade, initramfs i UBI; natywny ekran AP w kompilacji RC2), świeży Web Recovery z RAM i program Go Windows x64/x86 z TFTP, kontrolą SHA-256/CRC32 i planem AP.
+          Aplikacja ma lokalny tryb porównywania dwóch obrazów wraz z raportem JSON (bez zmiany TFTP).
+          TFTP obsługuje także własny fabryczny BIN potwierdzony przez użytkownika, pod nazwą recovery.bin bez modyfikacji, oraz diagnostykę UDP 69 bez wysyłania firmware.
+          Terminal COM 115200, kreator tftpboot/bootelf z kontrolą ACK, liczby bajtów i CRC, edytor kopii HEX oraz SEND-OPENWRT SCP z opcjonalnym sysupgrade -T. Testy UART obejmują symulację, nie fizyczny adapter.
+          Fabryczny R21 nie akceptuje custom recovery.bin przez RESET. recovery-LuCI-ONLY.bin używaj tylko w zgodnym LuCI. Web Recovery ELF uruchamiaj przez UART z RAM zgodnie z README-PL.txt.
+          Sprzęt nie został przetestowany na tym egzemplarzu. Weryfikuj układ NAND, sumy, kopie i wynik sysupgrade -T. Nie wymuszaj flashowania.
+          EOF
+          cat release/PROVENANCE.txt >> notes.txt
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Cudy P5 AIO $TAG (experimental)" --notes-file notes.txt
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

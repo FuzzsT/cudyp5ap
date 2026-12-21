@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const src=fs.readFileSync('overlay/www/luci-static/resources/view/network/p5-ap.js','utf8');
+const ok={board_name:'cudy,p5',release:{target:'qualcommax/ipq50xx'}};
+const cfg={device:'br-lan',proto:'static',ip:'192.168.1.2',dhcp:'lan'};
+const checks = new Function('rpc','view',src.replace('return view.extend({','return { check, options, view: view.extend({').replace(/\}\);\s*$/,'}) };'))({declare:()=>()=>{}},{extend:x=>x});
+assert.equal(checks.check(ok,{},cfg),'');
+assert.notEqual(checks.check({...ok,board_name:'cudy,p5-ubootmod'}, {},cfg),'');
+assert.notEqual(checks.check(ok,{network:[['set']]},cfg),'');
+assert.notEqual(checks.check(ok,{}, {...cfg,proto:'dhcp'}),'');
+assert.notEqual(checks.check(ok,{}, {...cfg,ip:''}),'');
+assert.deepEqual(checks.options,{ignore:'1',dhcpv4:'disabled',dhcpv6:'disabled',ra:'disabled',ndp:'disabled'});
+console.log('PASS AP board, pending-change, management-address and option checks');

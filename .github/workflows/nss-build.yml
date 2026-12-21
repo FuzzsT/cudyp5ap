@@ -1,136 +1,151 @@
-name: Cudy P5 NSS experimental build
+name: Cudy P5 NSS full firmware and release
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish tested experimental AIO prerelease
+        default: true
+        type: boolean
   push:
+    branches: [p5-go-release-v2, main]
     paths:
       - '.github/workflows/nss-build.yml'
+      - 'recovery/build.config'
+      - 'overlay/**'
+      - 'recovery/verify.py'
 permissions:
   contents: read
+concurrency:
+  group: p5-nss-full-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build:
+  source:
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 300
     steps:
-      - name: Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib gettext git libncurses-dev libssl-dev python3-setuptools rsync unzip zlib1g-dev file wget zstd
-      - name: Fetch pinned upstream
-        run: |
-          git clone --no-checkout https://github.com/kuncy7/openwrt-nss-edma.git source
-          cd source
-          git checkout --detach e9d530f57999d9f0dd940f5efd25dd9f4db3f54c
-          grep -q '^define Device/cudy_p5$' target/linux/qualcommax/image/ipq50xx.mk
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-          ./scripts/feeds list -r > ../feeds-list.txt
-          for feed in feeds/*; do
-            if [ -d "$feed/.git" ]; then printf "%s " "$feed"; git -C "$feed" rev-parse HEAD; fi
-          done > ../feeds-revisions.txt
-      - name: Configure standard P5
-        working-directory: source
-        run: |
-          cat > .config <<'EOF'
-          CONFIG_TARGET_qualcommax=y
-          CONFIG_TARGET_qualcommax_ipq50xx=y
-          CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5=y
-          CONFIG_PACKAGE_nss-tools-dwmac=y
-          CONFIG_DEVEL=y
-          CONFIG_CCACHE=y
-          CONFIG_PACKAGE_luci=y
-          CONFIG_PACKAGE_luci-app-sqm=y
-          CONFIG_PACKAGE_sqm-scripts-nss=y
-          CONFIG_PACKAGE_luci-proto-qmi=y
-          CONFIG_PACKAGE_luci-proto-mbim=y
-          EOF
-          make defconfig
-          cp .config ../resolved.config
-          for symbol in TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5 PACKAGE_nss-tools-dwmac PACKAGE_luci PACKAGE_luci-app-sqm PACKAGE_sqm-scripts-nss PACKAGE_luci-proto-qmi PACKAGE_luci-proto-mbim; do
-            grep -Fx "CONFIG_${symbol}=y" .config
-          done
-          if grep -Fx 'CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y' .config; then exit 1; fi
-          grep -Fx 'CONFIG_DEVEL=y' .config
-          grep -Fx 'CONFIG_CCACHE=y' .config
-      - name: Restore download and compiler cache
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/cache@v4
+      - uses: actions/checkout@v4
         with:
-          path: |
-            source/dl
-            source/.ccache
-          key: p5-nss-v4-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-revisions.txt') }}-${{ github.run_id }}
-          restore-keys: |
-            p5-nss-v4-${{ runner.os }}-${{ hashFiles('resolved.config', 'feeds-revisions.txt') }}-
-      - name: Compile
-        if: github.event_name == 'workflow_dispatch'
-        working-directory: source
-        shell: bash
+          path: project
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MayorBug/openwrtP5nss
+          ref: 1a6329b4ebb86e72c63fcda00831829531c8ed38
+          path: builder
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MayorBug/openwrt
+          ref: 56f098cc883ef33fe6ae5167c709027b91b6a9a5
+          path: openwrt
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install build and image inspection tools
         run: |
           set -euo pipefail
-          cpu=$(nproc)
-          ram_jobs=$(awk '/MemAvailable:/ {print int($2/2097152)}' /proc/meminfo)
-          jobs=$(( cpu < ram_jobs ? cpu : ram_jobs ))
-          (( jobs >= 1 )) || jobs=1
-          echo "CPU=$cpu RAM-limited jobs=$jobs"
-          run_logged() {
-            local log="$1" pid rc=0 last_size=0 idle=0 size
-            shift
-            "$@" > "$log" 2>&1 &
-            pid=$!
-            while kill -0 "$pid" 2>/dev/null; do
-              sleep 60
-              printf '\n[%s] %s: %s bytes\n' "$(date -u +%FT%TZ)" "$log" "$(wc -c < "$log")"
-              size=$(wc -c < "$log")
-              if [[ "$size" == "$last_size" ]]; then
-                idle=$((idle + 1))
-                if (( idle == 15 )); then echo "::warning::No log growth for 15 minutes; inspect CPU activity."; fi
-              else
-                idle=0
-              fi
-              last_size=$size
-              tail -n 8 "$log"
-              df -h .
-              free -m
-              uptime
-              ps -eo pid,comm,pcpu,pmem --sort=-pcpu | head -n 8 || true
-            done
-            wait "$pid" || rc=$?
-            if (( rc != 0 )); then
-              tail -n 100 "$log"
-              echo "::error::Build command failed with exit code $rc"
-            fi
-            return "$rc"
-          }
-          run_logged ../download.log make download -j8
-          run_logged ../build.log make -j"$jobs" V=s
-      - name: Verify image presence and size
-        if: github.event_name == 'workflow_dispatch'
-        working-directory: source
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib gettext git glibc-source libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd device-tree-compiler squashfs-tools
+          df -h .
+      - name: Select cudy_p5 only, pin feeds and install the LuCI view
         run: |
-          set -eu
-          find bin/targets/qualcommax/ipq50xx -name '*cudy_p5-squashfs-sysupgrade.bin' -print > ../images.txt
-          test -s ../images.txt
-          while IFS= read -r image; do
-            test "$(stat -c %s "$image")" -le 37748736
-            sha256sum "$image"
-          done < ../images.txt > ../image-sha256.txt
-      - name: Upload diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
+          set -euo pipefail
+          ci=builder/.github/ci/p5
+          sed -i '/^CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_cudy_p5-ubootmod=y$/d' "$ci/p5.config"
+          sed -i 's|openwrt-repo.git;main|openwrt-repo.git^6f8f5622abf4fd5dadfc8686081ebdf94a1f1a64|' "$ci/feeds.conf"
+          cat project/recovery/build.config >> "$ci/p5.config"
+          sh "$ci/prepare.sh" "$PWD/openwrt"
+          grep -Fx CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_cudy_p5=y openwrt/.config
+          if grep -E '^CONFIG_TARGET_.*DEVICE_.*=y$' openwrt/.config | grep -q 'ubootmod'; then exit 1; fi
+          grep -Fx CONFIG_PACKAGE_luci-base=y openwrt/.config
+          grep -Fx CONFIG_PACKAGE_luci-i18n-base-pl=y openwrt/.config
+          test "$(git -C openwrt/feeds/wwand rev-parse HEAD)" = 6f8f5622abf4fd5dadfc8686081ebdf94a1f1a64
+          cp openwrt/.config resolved.config
+          for dir in project builder openwrt openwrt/feeds/*; do
+            if [ -d "$dir/.git" ]; then echo "$dir $(git -C "$dir" rev-parse HEAD)"; fi
+          done | tee revisions.txt
+          for name in p5-aio-status p5-ap-preview p5-ap-stage; do
+            sh -n "project/overlay/usr/sbin/$name"
+            install -Dm755 "project/overlay/usr/sbin/$name" "openwrt/files/usr/sbin/$name"
+          done
+          for f in usr/share/luci/menu.d/p5-aio.json usr/share/rpcd/acl.d/p5-aio.json www/luci-static/resources/view/system/p5-aio.js www/luci-static/resources/view/network/p5-ap.js; do
+            install -Dm644 "project/overlay/$f" "openwrt/files/$f"
+          done
+          node --check project/overlay/www/luci-static/resources/view/system/p5-aio.js
+          node --check project/overlay/www/luci-static/resources/view/network/p5-ap.js
+          (cd project && node recovery/test-ap.cjs)
+      - name: Cache compiled images for rechecking this source commit
+        id: previous
+        uses: actions/cache/restore@v4
         with:
-          name: nss-build-diagnostics
-          path: |
-            resolved.config
-            feeds-list.txt
-            feeds-revisions.txt
-            download.log
-            build.log
-            images.txt
-            image-sha256.txt
-      - name: Upload experimental images
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+          path: compiled/
+          key: p5-nss-ap-build-v3-${{ hashFiles('project/overlay/**', 'project/recovery/build.config', 'resolved.config', 'openwrt/feeds.conf', 'openwrt/.github/ci/ipq50xx/common.config', 'builder/.github/ci/p5/prepare.sh') }}-56f098cc-1a6329b4
+      - name: Compile OpenWrt, LuCI, NSS, PL translations and all three images
+        if: steps.previous.outputs.cache-hit != 'true'
+        working-directory: openwrt
+        run: |
+          set -euo pipefail
+          monitor() {
+            local command_pid result=0
+            "$@" >> ../build.log 2>&1 &
+            command_pid=$!
+            while kill -0 "$command_pid" 2>/dev/null; do
+              sleep 30
+              date -u
+              tail -n 5 ../build.log
+              df -h .
+            done
+            wait "$command_pid" || result=$?
+            return "$result"
+          }
+          monitor make download -j8 || echo "Retry missing downloads during compilation"
+          jobs=$(nproc)
+          ram_jobs=$(awk '/MemAvailable:/ {print int($2/2097152)}' /proc/meminfo)
+          (( ram_jobs >= 1 )) || ram_jobs=1
+          (( jobs <= ram_jobs )) || jobs=$ram_jobs
+          monitor make -j"$jobs" || monitor make -j1 V=s || { tail -n 140 ../build.log; exit 1; }
+          target=bin/targets/qualcommax/ipq50xx
+          mkdir ../compiled
+          cp "$target"/openwrt-qualcommax-ipq50xx-cudy_p5-{initramfs-uImage.itb,squashfs-sysupgrade.bin,squashfs-factory.ubi} "$target"/*.manifest "$target"/*.buildinfo ../compiled/
+          cp staging_dir/host/bin/fwtool ../compiled/
+          cp ../revisions.txt ../compiled/
+      - uses: actions/cache/save@v4
+        if: steps.previous.outputs.cache-hit != 'true'
         with:
-          name: cudy-p5-nss-UNVALIDATED-DO-NOT-FLASH
-          path: source/bin/targets/qualcommax/ipq50xx/*cudy_p5-squashfs-sysupgrade.bin
+          path: compiled/
+          key: ${{ steps.previous.outputs.cache-primary-key }}
+      - name: Inspect metadata, FIT, SquashFS, LuCI and ACL before packaging
+        run: |
+          set -euo pipefail
+          python3 project/recovery/verify.py compiled output
+          cp project/recovery/INSTRUKCJA-PL.txt output/
+          sh -n output/p5-check.sh
+          cd output
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-LuCI-Recovery-OpenWrt-dual-slot-EXPERIMENTAL
+          path: output/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: P5-LuCI-build-diagnostics
+          path: |
+            build.log
+            resolved.config
+            revisions.txt
+          if-no-files-found: warn
+
+  release:
+    needs: source
+    if: github.event_name == 'push' || inputs.publish == true
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/p5-go-release.yml
+    with:
+      firmware_run: "${{ github.run_id }}"
+      release_tag: "p5-aio-go-v2.0.0-rc2-${{ github.run_id }}"
