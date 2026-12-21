@@ -1,0 +1,65 @@
+name: P5 Post-Recovery Diagnostic
+on:
+  push:
+    branches: [release/p5-post-recovery-diag-1]
+    paths: ['postrecovery/**','.github/workflows/p5-postrecovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Test and build standalone EXE
+        shell: pwsh
+        working-directory: postrecovery
+        run: |
+          'go.mod','address_windows.go','tftp.go' | ForEach-Object { Copy-Item "../goapp/$_" . }
+          (Get-Content address_windows.go -Raw).Replace('START-ADMIN.cmd','EXE jako administrator') | Set-Content address_windows.go
+          gofmt -w main.go main_test.go network.go
+          go test -v .
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          go build -trimpath -ldflags="-s -w" -o P5-Post-Recovery.exe .
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          $hash = (Get-FileHash P5-Post-Recovery.exe).Hash
+          "SHA256 $hash" | Tee-Object -FilePath SHA256SUMS.txt
+          @"
+          P5 Post-Recovery Diagnostic | Windows x64 | experimental
+          Run as administrator on isolated LAN. Mode 1 observes HTTP/ARP/TFTP
+          on 192.168.1.1, 192.168.1.119, and 192.168.10.1. If using external
+          Tftpd, start it first. Mode 2 requires local verified R21 2.4.27 BIN
+          (22807419 bytes). No firmware included. Stock restoration may erase
+          settings and does not install Web Recovery. No hardware test.
+          SHA256: $hash
+          "@ | Set-Content README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P5-Post-Recovery
+          path: |
+            postrecovery/P5-Post-Recovery.exe
+            postrecovery/SHA256SUMS.txt
+            postrecovery/README.txt
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.repository == 'FuzzsT/cudyp5ap' && github.ref == 'refs/heads/release/p5-post-recovery-diag-1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: P5-Post-Recovery
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: FuzzsT/cudyp5ap
+        run: gh release create p5-post-recovery-v1.0.0-rc3 P5-Post-Recovery.exe SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "P5 Post-Recovery Diagnostic RC3" --notes-file README.txt
