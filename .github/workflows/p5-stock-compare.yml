@@ -1,0 +1,36 @@
+name: Compare official P5 R21 firmware revisions
+on:
+  push:
+    branches: [p5-transition-audit]
+    paths: ['tools/p5-stock-compare.py', '.github/workflows/p5-stock-compare.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch three official revisions for analysis only
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 'https://www.cudy.com/cdn/shop/files/P5-R21-2.4.27-20260303-183038-sysupgrade.zip?v=8393908796286737834' -o 2.4.27.zip
+          curl --fail --location --retry 3 'https://www.cudy.com/cdn/shop/files/P5-R21-2.4.25-20260112-095317-sysupgrade.zip?v=3305080484878330315' -o 2.4.25.zip
+          curl --fail --location --retry 3 'https://www.cudy.com/cdn/shop/files/P5-R21-2.4.23-20251205-184137-sysupgrade.zip?v=5055878885365315958' -o 2.4.23.zip
+          echo '785b2d6029e386fc67c8d523edd361003199be0d4beac76bce3abee63dbd5b6e  2.4.27.zip' | sha256sum -c
+          sha256sum ./*.zip
+      - name: Validate FIT parser and compare content structures
+        run: |
+          set -euo pipefail
+          mkdir report
+          python3 -m py_compile tools/p5-stock-compare.py
+          python3 tools/p5-stock-compare.py 2.4.27.zip 2.4.25.zip 2.4.23.zip report/stock-revisions.json
+          sha256sum report/stock-revisions.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P5-stock-revision-comparison
+          path: report/
+          if-no-files-found: error
