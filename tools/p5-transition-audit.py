@@ -93,24 +93,52 @@ def read_stock(p):
 def sdk_report(path):
     selected=[]
     target=[]
+    board_recipes=[]
+    upgrade_check_locations=[]
+    config_packages=[]
+    public_boot_sources=[]
     terms=["mkimage","mkits","fwtool","append-metadata","fit","signature","sign-image","sysupgrade"]
     with tarfile.open(path,"r|gz") as archive:
         for i in archive:
             if not i.isfile() or not (0<i.size<=512*1024): continue
             n=i.name.lstrip("./")
             config=n.endswith("/18.06/.config_P5")
-            relevant=("/18.06/" in n and (("/target/linux/" in n and "/image/" in n and re.search(r"ipq|qca|qualcomm",n,re.I) and n.endswith((".mk","Makefile",".sh"))) or re.search(r"/(?:include/image[^/]*\.mk|scripts/(?:mkits[^/]*|[^/]*fwtool[^/]*))$",n)))
+            image_recipe=("/18.06/target/linux/" in n and "/image/" in n and re.search(r"ipq|qca|qualcomm",n,re.I) and n.endswith((".mk","Makefile",".sh")))
+            general_recipe=re.search(r"/(?:include/image[^/]*\.mk|scripts/(?:mkits[^/]*|[^/]*fwtool[^/]*))$",n)
+            upgrade_source=("/18.06/" in n and n.endswith((".sh",".lua",".c",".h","Makefile",".mk")) and ("/lib/upgrade/" in n or "/luci-gui-R21/" in n or "/target/linux/ipq/" in n and "/base-files/" in n or re.search(r"/(?:package/boot/uboot-ipq[^/]*|qca/src/u-boot[^/]*)/",n)))
+            relevant=image_recipe or general_recipe or upgrade_source
             if not (config or relevant): continue
+            # Only public build definitions or source. No private-key or certificate files.
             obj=archive.extractfile(i)
             if obj is None: continue
             contents=obj.read().decode("utf-8","replace")
             if config:
                 target.extend(x for x in contents.splitlines() if re.fullmatch(r"CONFIG_TARGET[A-Za-z0-9_]+=y",x))
-            if relevant and len(selected)<200:
+                config_packages.extend(x for x in contents.splitlines() if re.fullmatch(r"CONFIG_PACKAGE_[A-Za-z0-9_.+-]+[=]y",x) and re.search(r"cudy|r21|fwtool|firmware|upgrade|uboot|signature",x,re.I))
+            if (image_recipe or general_recipe) and len(selected)<200:
                 counts={t:len(re.findall(re.escape(t),contents,re.I)) for t in terms}
                 counts={k:v for k,v in counts.items() if v}
                 if counts: selected.append({"path":n,"build_term_counts":counts})
-    return {"P5_target_config":target,"public_build_recipe_candidates":selected,"note":"Keyword counts identify packaging references, not usable signing credentials or proof of acceptance."}
+            if image_recipe and re.search(r"\bR21\b",contents,re.I):
+                # Record public recipe directives, not any binary, key or signature value.
+                directives=[]
+                lines=contents.splitlines()
+                for k,line in enumerate(lines):
+                    if re.search(r"\bR21\b",line,re.I):
+                        directives.append({"line":k+1,"text":line.strip()[:240]})
+                board_recipes.append({"path":n,"board_reference_lines":directives[:30],
+                    "has_mkimage":bool(re.search("mkimage",contents,re.I)),
+                    "has_signing_term":bool(re.search(r"\bsignature\b|\bsign-image\b|\bsign_firmware\b",contents,re.I))})
+            if upgrade_source:
+                found=[term for term in ["Invalid signature","fwtool_check_signature","verify_signature","firmware_signature","verify_firmware","check_firmware","rsa_verify"] if term.lower() in contents.lower()]
+                if found and len(upgrade_check_locations)<100:
+                    upgrade_check_locations.append({"path":n,"public_symbol_or_literal":found})
+                if re.search(r"/(?:package/boot/uboot-ipq[^/]*|qca/src/u-boot[^/]*)/",n) and len(public_boot_sources)<100:
+                    public_boot_sources.append(n)
+    return {"P5_target_config":target,"public_build_recipe_candidates":selected,"R21_recipe_references":board_recipes,
+        "P5_firmware_related_packages":config_packages[:100],"public_upgrade_check_locations":upgrade_check_locations,
+        "public_bootloader_source_paths_sample":public_boot_sources,
+        "note":"Keyword and public source references establish only what is present in the scanned GPL distribution, not availability of an authorized signature or acceptance by stock recovery."}
 
 def selftest():
     pack = lambda n: struct.pack(">I",n)
@@ -139,6 +167,10 @@ def main():
     print(json.dumps({k:v for k,v in report.items() if k!="sdk"},indent=2))
     print("P5 target:",report["sdk"]["P5_target_config"])
     print("Recipe candidates:",len(report["sdk"]["public_build_recipe_candidates"]))
+    print("R21 public recipes:",json.dumps(report["sdk"]["R21_recipe_references"]))
+    print("Firmware related packages:",json.dumps(report["sdk"]["P5_firmware_related_packages"]))
+    print("Public verification references:",json.dumps(report["sdk"]["public_upgrade_check_locations"]))
+    print("Public bootloader source candidate count:",len(report["sdk"]["public_bootloader_source_paths_sample"]))
 
 if __name__=="__main__":
     main()
