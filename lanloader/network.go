@@ -15,10 +15,11 @@ func interfaces()([]nicInfo,error){
 	}
 	return out,nil
 }
-func checkLAN(index int)(bool,error){
+func checkLAN(index int)(bool,error){return checkLANFor(index,net.ParseIP(addrPC),[]net.IP{net.ParseIP("192.168.1.1"),net.ParseIP("192.168.1.119")})}
+func checkLANFor(index int,target net.IP,routers []net.IP)(bool,error){
 	all,e:=net.Interfaces();if e!=nil{return false,e}
-	target:=net.ParseIP("192.168.1.88")
-	_,sub,_:=net.ParseCIDR("192.168.1.0/24")
+	if target.To4()==nil{return false,fmt.Errorf("Nieprawidłowy adres lokalny")}
+	sub:=&net.IPNet{IP:target.To4().Mask(net.CIDRMask(24,32)),Mask:net.CIDRMask(24,32)}
 	found:=false;existing:=false
 	for _,i:=range all{
 		if i.Flags&net.FlagUp==0||i.Flags&net.FlagLoopback!=0{continue}
@@ -29,11 +30,11 @@ func checkLAN(index int)(bool,error){
 			if !sub.Contains(ip)&&!n.Contains(target){continue}
 			ones,bits:=n.Mask.Size()
 			if i.Index==index&&ones==24&&bits==32{
-				if ip.Equal(net.ParseIP("192.168.1.1")){return false,fmt.Errorf("Karta %s ma adres routera 192.168.1.1. Wybierz inny adres komputera.",i.Name)}
-				if ip.Equal(target){if existing{return false,fmt.Errorf("Powielony adres 192.168.1.88")};existing=true}
+				for _,router:=range routers{if ip.Equal(router){return false,fmt.Errorf("Karta %s ma adres routera %s. Wybierz inny adres komputera.",i.Name,router)}}
+				if ip.Equal(target){if existing{return false,fmt.Errorf("Powielony adres %s",target)};existing=true}
 				continue // inny adres w tej samej /24 na wybranym izolowanym LAN
 			}
-			return false,fmt.Errorf("Konflikt podsieci na %s (%s). Odłącz pozostałe karty lub zmień konfigurację przed TFTP.",i.Name,a)
+			return false,fmt.Errorf("Konflikt podsieci na %s (%s). Odłącz pozostałe karty lub zmień konfigurację przed testem/transferem.",i.Name,a)
 		}
 	}
 	if !found{return false,fmt.Errorf("Brak wybranej aktywnej karty Ethernet")}

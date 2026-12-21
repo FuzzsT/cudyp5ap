@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.9 - Windows portable x64/x86
+CUDY P5 LAN LOADER 2.0 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -57,3 +57,6 @@ Własny recovery.bin (GUI / CLI 6): wyłącznie lokalny BIN przeznaczony do reco
 
 
 v1.9: po końcowym ACK program zachowuje na 120 s lokalny adres i nasłuch UDP 69, wyłącznie pasywny dla IP klienta, który zakończył transfer. Nie udostępnia ponownie danych. Pierwsze 2 s mogą zawierać zaległe RRQ; późniejsze powtórki są liczone osobno. Po obserwacji (lub Zakończ obserwację) program usuwa tylko własny tymczasowy adres. Ponowne żądanie recovery.bin nie jest samo w sobie dowodem błędu podpisu; brak RRQ też nie potwierdza bootowania. Raport odróżnia nazwę zażądaną od oczekiwanej i kontynuowane czekanie ELF od starego zablokowanego trybu. KOPIUJ-RAPORT.cmd tworzy lokalny raport i kopiuje go do schowka, aby wkleić go do rozmowy przez Ctrl+V. Można przeciągnąć folder logów na ten plik CMD.
+
+
+v2.0: SPRAWDŹ PANEL WWW (tryb 7) działa bez pliku i TFTP, wyłącznie na odizolowanej karcie Ethernet. Sprawdza HTTP (GET /, bez logowania, proxy i przekierowań) i dostępność TCP 443 na 192.168.10.1, 192.168.1.1 oraz 192.168.1.119. W razie potrzeby dodaje 192.168.10.88/24 lub 192.168.1.88/24 na wybranym LAN, bez zmiany bramy/DNS, usuwa tylko własny wpis; konflikt podsieci powoduje pominięcie testu. W GUI domyślnie zaznaczony jest odczytowy test po 120 s monitorowania ACK; można odznaczyć. Próba nie następuje w przypadku anulowania monitora. Odpowiedź HTTP i wzmianki Cudy/LuCI/recovery nie potwierdzają wersji firmware, instalacji, ani podpisu. TCP 443 oznacza tylko otwarty port; nie omijamy TLS. Panel nie jest automatycznie otwierany, żaden obraz nie jest ponownie wysyłany. W razie braku odpowiedzi możesz wybrać tryb 7 ponownie po restarcie i sprawdzić kontrolki urządzenia.

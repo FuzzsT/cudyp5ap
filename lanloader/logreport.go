@@ -18,6 +18,7 @@ type logReport struct{
  Lines,StockRRQ,ELFRRQ,OtherRRQ,Blocked,Ack,SignatureMention,NoRRQ,UDP6666,Errors int
  ELFWaiting,PostAckEarly,PostAckStock,PostAckELF,PostAckOther int
  MonitorSummaries int
+ PanelSummary string
  Selected string
 }
 
@@ -41,6 +42,7 @@ func scanLog(reader io.Reader)(logReport,error){
   r.Lines++
   line:=strings.ToLower(s.Text())
   if i:=strings.Index(line,"wybrano ");i>=0{r.Selected=s.Text()[i:]}
+  if i:=strings.Index(line,"test panelu ");i>=0&&(strings.Contains(line,"odpowiedzi http:")||strings.Contains(line,"otwarte tcp 443:")){r.PanelSummary=s.Text()[i:]}
   name:=requestedName(line)
   if name!=""{
    switch name{case stockName:r.StockRRQ++;case strings.ToLower(ramName):r.ELFRRQ++;default:r.OtherRRQ++}
@@ -69,6 +71,7 @@ func scanLog(reader io.Reader)(logReport,error){
 func renderLogReport(r logReport)string{
  var b strings.Builder
  if r.Selected!=""{fmt.Fprintln(&b,r.Selected)}
+ if r.PanelSummary!=""{fmt.Fprintln(&b,r.PanelSummary)}
  fmt.Fprintf(&b,"Linie: %d | RRQ recovery.bin: %d | RRQ ELF: %d | inne RRQ: %d\n",r.Lines,r.StockRRQ,r.ELFRRQ,r.OtherRRQ)
  fmt.Fprintf(&b,"Zablokowany ELF: %d | koncowy ACK: %d | wzmianki Invalid signature: %d | brak RRQ: %d | odebrane UDP 6666: %d | komunikaty STOP/ERROR: %d\n",r.Blocked,r.Ack,r.SignatureMention,r.NoRRQ,r.UDP6666,r.Errors)
  if r.Blocked>0{b.WriteString("WYNIK: P5 zada recovery.bin; proba ELF zostala zatrzymana.\n")}
@@ -83,7 +86,7 @@ func renderLogReport(r logReport)string{
  if r.Ack>0{b.WriteString("TFTP: odnotowano koncowy ACK. Akceptacja obrazu i uruchomienie nadal niepotwierdzone.\n")}
  if r.SignatureMention>0{b.WriteString("W logu jest wzmianka Invalid signature; sprawdz jej kontekst i komunikat routera.\n")}
  if r.NoRRQ>0{b.WriteString("Co najmniej jedna sesja zglosila brak RRQ.\n")}
- if r.StockRRQ+r.ELFRRQ+r.OtherRRQ+r.Blocked+r.Ack+r.NoRRQ==0{b.WriteString("BRAK ROZPOZNANEGO WYNIKU: sprawdz pelny log.\n")}
+ if r.StockRRQ+r.ELFRRQ+r.OtherRRQ+r.Blocked+r.Ack+r.NoRRQ==0&&r.PanelSummary==""{b.WriteString("BRAK ROZPOZNANEGO WYNIKU: sprawdz pelny log.\n")}
  return b.String()
 }
 
@@ -95,7 +98,7 @@ func runLogReport(args []string)error{
  if len(args)==1{dir=args[0]}
  entries,e:=os.ReadDir(dir);if e!=nil{return e}
  var out strings.Builder
- out.WriteString("CUDY P5 LAN LOADER 1.9 — RAPORT LOKALNY\n")
+ out.WriteString("CUDY P5 LAN LOADER 2.0 — RAPORT LOKALNY\n")
  out.WriteString("Raport rozpoznaje komunikaty programu. Nie weryfikuje bootloadera ani podpisu.\n\n")
  count:=0
  for _,entry:=range entries{

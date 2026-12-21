@@ -110,7 +110,7 @@ func observeNetconsole(ctx context.Context,peer net.IP,l *log.Logger){
  }
 }
 func run()error {
- fmt.Println("CUDY P5 LAN LOADER 1.9 | Windows | bez UART")
+ fmt.Println("CUDY P5 LAN LOADER 2.0 | Windows | bez UART")
  fmt.Println("Panel Cudy w normalnym trybie: 192.168.10.1; TFTP: PC 192.168.1.88, P5 192.168.1.119")
  fmt.Println("1. Test LAN (1 poprawne RRQ, do 90 s, bez wysylania)")
  fmt.Println("2. TFTP recovery.bin - wybrany oryginalny R21 2.4.27")
@@ -118,15 +118,17 @@ func run()error {
  fmt.Println("4. Analiza lokalnych logow (bez sieci)")
  fmt.Println("5. Sprawdz obraz BIN/ELF/UBI/ITB (tylko odczyt)")
  fmt.Println("6. TFTP wlasnego recovery BIN — tylko obraz przeznaczony dla P5; bez zmiany bajtow")
+ fmt.Println("7. Sprawdz panel WWW (bez TFTP i flashowania)")
  fmt.Println("0. Wyjscie")
  r:=bufio.NewReader(os.Stdin)
  mode:=ask(r,"Wybierz: ")
  if mode=="0"||mode==""{return nil}
  if mode=="4"{return runLogReport(nil)}
  if mode=="5"{return runInspectImage([]string{ask(r,"Sciezka do obrazu: ")})}
- if mode!="1"&&mode!="2"&&mode!="3"&&mode!="6"{return errors.New("Nieznany tryb")}
+ if mode!="1"&&mode!="2"&&mode!="3"&&mode!="6"&&mode!="7"{return errors.New("Nieznany tryb")}
  fmt.Println("Odlacz P5 od innych sieci, polacz PC z LAN, zamknij Tftpd32/64.")
  if ask(r,"Czy to Twoj P5 i izolowany kabel LAN? Wpisz TAK: ")!="TAK"{return nil}
+ if mode=="7"{return runPanelCLI(r)}
  target:=ask(r,"Adres P5 z logu TFTP (Enter = 192.168.1.119): ")
  if target==""{target="192.168.1.119"}
  peer,e:=peerAddress(target);if e!=nil{return e}
@@ -150,6 +152,8 @@ func run()error {
   if mode=="6"&&ask(r,"Nie zweryfikowano podpisu ani zgodnosci z NAND. Tylko jesli masz obraz recovery przeznaczony dla tego P5; ryzyko uszkodzenia. Wpisz TAK: ")!="TAK"{return nil}
   if mode=="2"&&ask(r,"Stock recovery moze zresetowac ustawienia P5. Wpisz TAK, aby udostepnic oryginalny obraz: ")!="TAK"{return nil}
  }
+ autoPanel:=false
+ if mode!="1"{autoPanel=ask(r,"Po monitorowaniu sprawdzic panel WWW? [TAK/NIE]: ")=="TAK"}
  nics,e:=interfaces();if e!=nil{return e}
  if len(nics)==0{return errors.New("Brak aktywnych kart sieciowych")}
  for _,n:=range nics{fmt.Printf("[%d] %s | %s\n",n.Index,n.Name,n.Addresses)}
@@ -192,6 +196,7 @@ func run()error {
    l.Print("MONITOR PO ACK: 120 s, bez ponownego transferu, Ctrl+C konczy obserwacje.")
    stats,monitorErr:=observePostAck(ctx,c,actualPeer,postAckWindow,postAckGrace,events)
    l.Print(postAckSummary(stats,monitorErr))
+   if autoPanel&&monitorErr==nil&&ctx.Err()==nil{_ = c.Close();p:=runPanelCheck(ctx,index,events);l.Print(panelSummary(p,ctx.Err()!=nil))}
   }
  }
  if e!=nil&&session.Err()==nil{l.Printf("STOP: %v",e);return e}

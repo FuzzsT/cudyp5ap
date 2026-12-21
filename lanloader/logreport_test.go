@@ -35,3 +35,8 @@ MONITOR PO ACK zakończony | wczesne RRQ: 2 | późniejsze recovery.bin: 4 | ELF
  if e!=nil||r.StockRRQ!=2||r.ELFRRQ!=1||r.OtherRRQ!=1||r.Blocked!=0||r.ELFWaiting!=1||r.Ack!=1||r.PostAckEarly!=2||r.PostAckStock!=4||r.PostAckELF!=1||r.PostAckOther!=1||r.MonitorSummaries!=1{t.Fatal(r,e)}
  if !strings.Contains(renderLogReport(r),"Nie dowodzi bledu podpisu"){t.Fatal("missing cautious conclusion")}
 }
+
+func TestLogPanelOnly(t *testing.T){
+ r,e:=scanLog(strings.NewReader("WYBRANO TEST PANELU — bez TFTP, bez firmware.\nTEST PANELU zakończony | sprawdzono: 3 | odpowiedzi HTTP: 1 | otwarte TCP 443: 0 | pominięto: 0 | wykrycie HTTP nie potwierdza instalacji ani podpisu.\n"))
+ if e!=nil||r.PanelSummary==""||strings.Contains(renderLogReport(r),"BRAK ROZPOZNANEGO WYNIKU")||r.Ack!=0{t.Fatal(r,e)}
+}

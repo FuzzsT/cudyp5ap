@@ -72,7 +72,10 @@ func sameBase(a,b row)bool{
 	return string(a[:8])==string(b[:8])&&string(a[32:40])==string(b[32:40])&&string(a[44:52])==string(b[44:52])&&a[60]==b[60]&&a[61]==b[61]
 }
 func prepareIP(index int)(func()error,error){
-	exists,e:=checkLAN(index);if e!=nil{return nil,e}
-	if exists{return func()error{return nil},nil}
-	return addAddress(index,net.ParseIP("192.168.1.88"))
+ return prepareAddress(index,net.ParseIP(addrPC),[]net.IP{net.ParseIP("192.168.1.1"),net.ParseIP("192.168.1.119")})
+}
+func prepareAddress(index int,local net.IP,routers []net.IP)(func()error,error){
+ exists,e:=checkLANFor(index,local,routers);if e!=nil{return nil,e}
+ if exists{return func()error{return nil},nil}
+ return addAddress(index,local)
 }

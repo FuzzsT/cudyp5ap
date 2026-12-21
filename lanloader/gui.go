@@ -72,7 +72,7 @@ func (a *guiApp) stop(){
  a.mu.Lock();defer a.mu.Unlock()
  if a.cancel!=nil{a.cancel()}
 }
-func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
+func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte,autoPanel ...bool)error{
  a.mu.Lock()
  if a.state.Running{a.mu.Unlock();return fmt.Errorf("Sesja już działa")}
  if a.parent.Err()!=nil{a.mu.Unlock();return fmt.Errorf("Program jest zamykany")}
@@ -86,7 +86,7 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
  go func(){
   defer a.wg.Done()
   defer cancelTransfer()
-  defer func(){cancel();a.mu.Lock();a.state.Running=false;a.cancel=nil;if a.state.Phase=="preparing"||a.state.Phase=="waiting-reset"||a.state.Phase=="transferring"||a.state.Phase=="post-ack"{a.state.Phase="error"};a.mu.Unlock()}()
+  defer func(){cancel();a.mu.Lock();a.state.Running=false;a.cancel=nil;if a.state.Phase=="preparing"||a.state.Phase=="waiting-reset"||a.state.Phase=="transferring"||a.state.Phase=="post-ack"||a.state.Phase=="checking-panel"{a.state.Phase="error"};a.mu.Unlock()}()
   f,e:=os.CreateTemp(".","P5-LAN-GUI-*.log")
   if e!=nil{a.event("STOP: nie można zapisać logu: "+e.Error(),-1,nil);return}
   defer f.Close()
@@ -96,6 +96,12 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
    a.event(msg,done,logger)
   }
   report("Log: "+f.Name(),-1)
+  checkPanels:=func(){
+   a.setPhase("checking-panel");a.event("Sprawdzam dostępność panelu WWW (tylko odczyt).",-1,logger)
+   stats:=runPanelCheck(ctx,index,report)
+   a.setPhase("panel-done");a.event(panelSummary(stats,ctx.Err()!=nil),-1,logger)
+  }
+  if mode=="7"{cancelTransfer();a.note("WYBRANO TEST PANELU — bez TFTP, bez firmware.",logger);checkPanels();return}
   if mode=="1"{a.note("WYBRANO TEST LAN — 0 B, bez transferu.",logger)
   }else{a.note(fmt.Sprintf("WYBRANO TRANSFER TFTP — %s | %d B | SHA-256 %s",name,len(data),digest(data)),logger)}
   cleanup,e:=prepareIP(index)
@@ -139,6 +145,7 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
    stats,monitorErr:=observePostAck(ctx,listener,actualPeer,postAckWindow,postAckGrace,func(msg string,done int){a.note(msg,logger)})
    a.setPhase("ack")
    report(postAckSummary(stats,monitorErr),len(data))
+   if monitorErr==nil&&ctx.Err()==nil&&len(autoPanel)>0&&autoPanel[0]{_ = listener.Close();checkPanels()}
   }else{a.setPhase("test-pass")}
  }()
  return nil
@@ -234,11 +241,11 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
   if e:=r.ParseMultipartForm(1<<20);e!=nil{guiError(w,400,e);return}
   if r.MultipartForm!=nil{defer r.MultipartForm.RemoveAll()}
   mode:=r.FormValue("mode")
-  if mode!="1"&&mode!="2"&&mode!="3"&&mode!="6"{guiError(w,400,fmt.Errorf("Wybierz tryb"));return}
+  if mode!="1"&&mode!="2"&&mode!="3"&&mode!="6"&&mode!="7"{guiError(w,400,fmt.Errorf("Wybierz tryb"));return}
   if r.FormValue("isolated")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź własny P5 i odizolowany LAN"));return}
   idx,e:=strconv.Atoi(r.FormValue("interface"));if e!=nil||idx<=0{guiError(w,400,fmt.Errorf("Wybierz kartę Ethernet"));return}
   var peer net.IP
-  if s:=strings.TrimSpace(r.FormValue("peer"));s!=""{peer,e=peerAddress(s);if e!=nil{guiError(w,400,e);return}}
+  if s:=strings.TrimSpace(r.FormValue("peer"));s!=""&&mode!="7"{peer,e=peerAddress(s);if e!=nil{guiError(w,400,e);return}}
   var data []byte
   var name string
   if mode=="3"{
@@ -269,7 +276,7 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
    if peer==nil{peer=net.ParseIP("192.168.1.119")}
   }
   if e!=nil{guiError(w,400,e);return}
-  if e=a.begin(idx,mode,name,peer,data);e!=nil{guiError(w,409,e);return}
+  if e=a.begin(idx,mode,name,peer,data,r.FormValue("panelAfter")=="yes");e!=nil{guiError(w,409,e);return}
   guiJSON(w,map[string]bool{"ok":true})
  })
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
@@ -292,7 +299,7 @@ func runGUI()error{
  a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet.",Phase:"idle"}}
  srv:=&http.Server{Handler:a.handler(prefix,origin),ReadHeaderTimeout:5*time.Second,ReadTimeout:2*time.Minute,WriteTimeout:2*time.Minute,MaxHeaderBytes:32768}
  url:=origin+prefix
- fmt.Println("Cudy P5 LAN Loader 1.9 — panel lokalny:",url)
+ fmt.Println("Cudy P5 LAN Loader 2.0 — panel lokalny:",url)
  fmt.Println("Zamknij program przez Ctrl+C po zatrzymaniu TFTP.")
  if runtime.GOOS=="windows"{_ = exec.Command("rundll32","url.dll,FileProtocolHandler",url).Start()}else{_ = exec.Command("xdg-open",url).Start()}
  go func(){<-ctx.Done();a.stop();shutdown,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();_ = srv.Shutdown(shutdown)}()
