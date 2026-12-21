@@ -97,6 +97,7 @@ def sdk_report(path):
     upgrade_check_locations=[]
     config_packages=[]
     public_boot_sources=[]
+    autoboot_evidence=[]
     terms=["mkimage","mkits","fwtool","append-metadata","fit","signature","sign-image","sysupgrade"]
     with tarfile.open(path,"r|gz") as archive:
         for i in archive:
@@ -129,6 +130,12 @@ def sdk_report(path):
                 board_recipes.append({"path":n,"board_reference_lines":directives[:30],
                     "has_mkimage":bool(re.search("mkimage",contents,re.I)),
                     "has_signing_term":bool(re.search(r"\bsignature\b|\bsign-image\b|\bsign_firmware\b",contents,re.I))})
+            if n.endswith("/qca/src/u-boot-2016/common/autoboot.c"):
+                # Identify public call sites and recovery-related literals, not key material or firmware bytes.
+                for k,line in enumerate(contents.splitlines()):
+                    if re.search(r"rsa_verify\s*\(|recovery\.bin|sha256[_a-zA-Z0-9]*\s*\(|firmware_signature|verify_signature|verify_firmware",line,re.I):
+                        if len(line)<=250 and not re.search(r"PRIVATE KEY|0x[0-9a-f]{24,}",line,re.I):
+                            autoboot_evidence.append({"line":k+1,"text":line.strip()})
             if upgrade_source:
                 found=[term for term in ["Invalid signature","fwtool_check_signature","verify_signature","firmware_signature","verify_firmware","check_firmware","rsa_verify"] if term.lower() in contents.lower()]
                 if found and len(upgrade_check_locations)<100:
@@ -138,6 +145,7 @@ def sdk_report(path):
     return {"P5_target_config":target,"public_build_recipe_candidates":selected,"R21_recipe_references":board_recipes,
         "P5_firmware_related_packages":config_packages[:100],"public_upgrade_check_locations":upgrade_check_locations,
         "public_bootloader_source_paths_sample":public_boot_sources,
+        "autoboot_public_call_sites":autoboot_evidence[:50],
         "note":"Keyword and public source references establish only what is present in the scanned GPL distribution, not availability of an authorized signature or acceptance by stock recovery."}
 
 def selftest():
@@ -171,6 +179,7 @@ def main():
     print("Firmware related packages:",json.dumps(report["sdk"]["P5_firmware_related_packages"]))
     print("Public verification references:",json.dumps(report["sdk"]["public_upgrade_check_locations"]))
     print("Public bootloader source candidate count:",len(report["sdk"]["public_bootloader_source_paths_sample"]))
+    print("Public autoboot call sites:",json.dumps(report["sdk"]["autoboot_public_call_sites"]))
 
 if __name__=="__main__":
     main()
