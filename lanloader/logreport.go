@@ -63,7 +63,7 @@ func runLogReport(args []string)error{
  if len(args)==1{dir=args[0]}
  entries,e:=os.ReadDir(dir);if e!=nil{return e}
  var out strings.Builder
- out.WriteString("CUDY P5 LAN LOADER 1.3 — RAPORT LOKALNY\n")
+ out.WriteString("CUDY P5 LAN LOADER 1.4 — RAPORT LOKALNY\n")
  out.WriteString("Raport rozpoznaje komunikaty programu. Nie weryfikuje bootloadera ani podpisu.\n\n")
  count:=0
  for _,entry:=range entries{

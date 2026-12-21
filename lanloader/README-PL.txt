@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.3 - Windows portable x64/x86
+CUDY P5 LAN LOADER 1.4 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -32,3 +32,7 @@ nie omija podpisu i nie oznacza ACK jako udanej instalacji.
 ANALIZA LOGOW OFFLINE
 Uruchom ANALIZUJ-LOGI.cmd w folderze programu. Mozesz przeciagnac folder ze starszymi logami na ten plik CMD lub skopiowac pliki P5-LAN*.log do folderu programu.
 Raport P5-LAN-ANALIZA-*.txt zostanie zapisany lokalnie. Analizator nie uruchamia serwera, nie zmienia ustawien karty i nie wysyla logow. Koncowy ACK nie potwierdza podpisu ani instalacji.
+
+SPRAWDZANIE OBRAZU OFFLINE
+Przeciagnij plik BIN, ELF, ITB lub UBI na SPRAWDZ-BIN.cmd albo uruchom go i podaj sciezke. Wynik zawiera rozmiar, SHA-256, CRC32 i rozpoznanie naglowka. Znane sumy identyfikuja konkretne pliki, nie dowodza autoryzacji innego obrazu. Program nie modyfikuje pliku i nie wysyla danych.
+Panel fabryczny Cudy w normalnym trybie: 192.168.10.1. TFTP recovery: komputer 192.168.1.88, P5 192.168.1.119 (wedlug logu wlasciciela).

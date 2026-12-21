@@ -110,16 +110,19 @@ func observeNetconsole(ctx context.Context,peer net.IP,l *log.Logger){
  }
 }
 func run()error {
- fmt.Println("CUDY P5 LAN LOADER 1.3 | Windows | bez UART")
+ fmt.Println("CUDY P5 LAN LOADER 1.4 | Windows | bez UART")
+ fmt.Println("Panel Cudy w normalnym trybie: 192.168.10.1; TFTP: PC 192.168.1.88, P5 192.168.1.119")
  fmt.Println("1. Test LAN (1 poprawne RRQ, do 90 s, bez wysylania)")
  fmt.Println("2. TFTP oryginalnego R21 2.4.27 jako recovery.bin")
  fmt.Println("3. TFTP RAM-only ELF (TYLKO gdy bootloader sam prosi o dokladna nazwe ELF)")
  fmt.Println("4. Analiza lokalnych logow (bez sieci)")
+ fmt.Println("5. Sprawdz obraz BIN/ELF/UBI/ITB (tylko odczyt)")
  fmt.Println("0. Wyjscie")
  r:=bufio.NewReader(os.Stdin)
  mode:=ask(r,"Wybierz: ")
  if mode=="0"||mode==""{return nil}
  if mode=="4"{return runLogReport(nil)}
+ if mode=="5"{return runInspectImage([]string{ask(r,"Sciezka do obrazu: ")})}
  if mode!="1"&&mode!="2"&&mode!="3"{return errors.New("Nieznany tryb")}
  fmt.Println("Odlacz P5 od innych sieci, polacz PC z LAN, zamknij Tftpd32/64.")
  if ask(r,"Czy to Twoj P5 i izolowany kabel LAN? Wpisz TAK: ")!="TAK"{return nil}
@@ -185,4 +188,4 @@ func run()error {
  if e!=nil{l.Printf("Sesja zakonczona: %v",e)}
  return nil
 }
-func main(){var e error;if len(os.Args)>1&&os.Args[1]=="--gui"{e=runGUI()}else if len(os.Args)>1&&os.Args[1]=="--logs"{e=runLogReport(os.Args[2:])}else{e=run()};if e!=nil{fmt.Println("STOP:",e);os.Exit(1)}}
+func main(){var e error;if len(os.Args)>1&&os.Args[1]=="--gui"{e=runGUI()}else if len(os.Args)>1&&os.Args[1]=="--logs"{e=runLogReport(os.Args[2:])}else if len(os.Args)>1&&os.Args[1]=="--inspect"{e=runInspectImage(os.Args[2:])}else{e=run()};if e!=nil{fmt.Println("STOP:",e);os.Exit(1)}}
