@@ -142,6 +142,7 @@ func run()error{
  }
  d,e:=ethernet();if e!=nil{return e}
  if ask("Potwierdz izolowany kabel LAN do P5. Wpisz P5: ")!="P5"{return fmt.Errorf("Anulowano")}
+ now,e:=net.InterfaceByIndex(d.Index);if e!=nil||now.Name!=d.Name||now.HardwareAddr.String()!=d.HardwareAddr.String(){return fmt.Errorf("Karta zmieniona")}
  ready:=map[string]bool{}
  for _,s:=range []string{"192.168.1.88","192.168.10.88"}{
   ip:=net.ParseIP(s);exists,e:=checkAddress(d.Index,ip)
