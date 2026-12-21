@@ -78,7 +78,7 @@ func runPanelCheck(ctx context.Context,index int,events eventFunc)panelStats{
    r:=probePanelHost(ctx,local,ip);stats.Checked++
    if r.HTTPStatus!=0{stats.HTTP++;events(fmt.Sprintf("PANEL HTTP %s: %d | %s",ip,r.HTTPStatus,r.Hint),-1)
    }else{events(fmt.Sprintf("PANEL HTTP %s: brak odpowiedzi w czasie testu",ip),-1)}
-   if r.HTTPSPort{stats.HTTPS++;events("PANEL TCP 443 "+ip+": otwarty (bez weryfikacji HTTPS)",-1)}
+   if r.HTTPSPort{stats.HTTPS++;events("PANEL TCP 443 "+ip.String()+": otwarty (bez weryfikacji HTTPS)",-1)}
   }
   if e:=cleanup();e!=nil{events("PANEL: sprawdź adres karty: "+e.Error(),-1)}
  }
