@@ -37,3 +37,11 @@ assert.ok(script.includes("SPRAWDŹ PANEL WWW"));
 assert.ok(html.includes('name="panelAfter"'));
 assert.ok(script.includes('s.Phase==="checking-panel"'));
 console.log("GUI ARM POLICY: PASS — 27 UI checks");
+
+assert.equal(canArm("8",true,"2"),true);
+assert.equal(canArm("8",true,"3"),false);
+assert.equal(canArm("8",false,"2"),false);
+assert.ok(html.includes('name="elfFirmware"'));
+assert.ok(html.includes('id="exportStock"'));
+assert.ok(script.includes('fetch("prepare-stock"'));
+console.log("AUTO / EXPORT UI checks: PASS");

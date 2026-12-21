@@ -26,6 +26,7 @@ func validateManualRecovery(data []byte)([]byte,string,error){
  if len(data)<4096||len(data)>maxTFTPImage{return nil,"",fmt.Errorf("Nieprawidłowy rozmiar recovery")}
  sum:=digest(data)
  known:=knownImage(sum,int64(len(data)))
+ if foreignM3000(sum){return nil,"",fmt.Errorf("Niezgodna platforma: M3000 MediaTek/filogic, wymagany Cudy P5 Qualcomm R21")}
  // Known OEM images may use a container otherwise treated as opaque.
  if strings.HasPrefix(known,"Oryginalny Cudy P5 R21 "){return data,stockName,nil}
  if strings.HasPrefix(known,"OpenWrt P5 RC3")||sum==ramSHA{return nil,"",fmt.Errorf("Ten obraz nie jest fabrycznym recovery P5; użyj właściwego trybu instalacji")}
@@ -39,3 +40,4 @@ func validateManualRecovery(data []byte)([]byte,string,error){
  if same{return nil,"",fmt.Errorf("Pusty/jednorodny obraz")}
  return data,stockName,nil
 }
+

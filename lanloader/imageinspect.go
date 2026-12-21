@@ -23,8 +23,10 @@ type imageInfo struct {
 }
 
 func identifyImageHeader(b []byte,size int64)(string,int64){
+ if bytes.HasPrefix(b,[]byte("SPINAND!")){return "MediaTek SPI-NAND preloader (nie P5)",0}
  if len(b)>=4{
   switch binary.BigEndian.Uint32(b[:4]){
+  case 0x010064aa:return "ARM Trusted Firmware FIP (bootloader, nie recovery)",0
   case 0xd00dfeed:
    if len(b)<40{return "FDT/FIT magic, niepelny naglowek",0}
    length:=int64(binary.BigEndian.Uint32(b[4:8]))
@@ -43,6 +45,7 @@ func identifyImageHeader(b []byte,size int64)(string,int64){
 
 func knownImage(sum string,size int64)string{
  switch{
+ case foreignM3000(sum):return "BLOKADA: Cudy M3000 MediaTek/filogic — niezgodny z Qualcomm P5 R21"
  case sum==stockSHA&&size==stockSize:return "Oryginalny Cudy P5 R21 2.4.27; nie jest obrazem przejsciowym OpenWrt"
  case sum=="dbea7cb82f3b0d5b46d2997f276530348ed06ff60f2306ceed4ef74e6dd5a53a":return "Oryginalny Cudy P5 R21 2.4.25; nie obraz przejsciowy OpenWrt, tryb automatyczny tylko 2.4.27; inne wersje recznie"
  case sum=="eba6d255715b276f41cf17e9b3f893f0e254b843f6b320340b5cd1a1805038dd":return "Oryginalny Cudy P5 R21 2.4.23; nie obraz przejsciowy OpenWrt, tryb automatyczny tylko 2.4.27; inne wersje recznie"
@@ -89,3 +92,4 @@ func runInspectImage(args []string)error{
  fmt.Println("Nie zweryfikowano podpisu producenta; nie wykonano flashowania.")
  return nil
 }
+

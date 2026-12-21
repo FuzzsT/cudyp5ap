@@ -110,7 +110,7 @@ func observeNetconsole(ctx context.Context,peer net.IP,l *log.Logger){
  }
 }
 func run()error {
- fmt.Println("CUDY P5 LAN LOADER 2.1 | Windows | bez UART")
+ fmt.Println("CUDY P5 LAN LOADER 2.2 | Windows | bez UART")
  fmt.Println("Panel Cudy w normalnym trybie: 192.168.10.1; TFTP: PC 192.168.1.88, P5 192.168.1.119")
  fmt.Println("1. Test LAN (1 poprawne RRQ, do 90 s, bez wysylania)")
  fmt.Println("2. TFTP recovery.bin - wybrany oryginalny R21 2.4.27")
@@ -203,4 +203,5 @@ func run()error {
  if e!=nil{l.Printf("Sesja zakonczona: %v",e)}
  return nil
 }
-func main(){var e error;if len(os.Args)>1&&os.Args[1]=="--gui"{e=runGUI()}else if len(os.Args)>1&&os.Args[1]=="--logs"{e=runLogReport(os.Args[2:])}else if len(os.Args)>1&&os.Args[1]=="--inspect"{e=runInspectImage(os.Args[2:])}else{e=run()};if e!=nil{fmt.Println("STOP:",e);os.Exit(1)}}
+func main(){var e error;if len(os.Args)>1&&os.Args[1]=="--gui"{e=runGUI()}else if len(os.Args)>1&&os.Args[1]=="--logs"{e=runLogReport(os.Args[2:])}else if len(os.Args)>1&&os.Args[1]=="--prepare-stock"{if len(os.Args)!=4{e=fmt.Errorf("Użycie: --prepare-stock R21.zip recovery.bin")}else{e=exportStock(os.Args[2],os.Args[3])}}else if len(os.Args)>1&&os.Args[1]=="--inspect"{e=runInspectImage(os.Args[2:])}else{e=run()};if e!=nil{fmt.Println("STOP:",e);os.Exit(1)}}
+

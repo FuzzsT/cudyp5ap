@@ -70,3 +70,14 @@ nie odczyt NAND, nie podpis i nie wynik instalacji. NIEPELNY oznacza przerwanie.
 KOPIUJ-RAPORT.cmd uwzględnia podsumowanie audytu. Stock R21 2.4.27: CRC32 52eab16b;
 SHA256 4d5d440dbc1a8b86922422eede3cddf349ea11b52806e71cc2112a282f131b62.
 Audyt nie zmienia firmware i nie odtwarza podpisu producenta.
+
+
+v2.2 — AUTO RRQ (GUI, tryb 8) i eksport stock recovery.bin:
+1. Wskaż oryginalny P5-R21-2.4.27 ZIP/BIN, następnie wybierz AUTO RRQ.
+2. Opcjonalnie wybierz osobno ELF RC3; bez wyboru użyty jest RAM-ONLY/p5-ramtest-NOT-FOR-FLASH.elf z paczki. Oba obrazy są weryfikowane SHA-256 przed uzbrojeniem.
+3. Potwierdź izolowane połączenie oraz to, że żądanie recovery.bin przywróci stock (możliwa utrata ustawień). Kliknij UZBRÓJ AUTO. Poczekaj na GOTOWE.
+4. Odłącz zasilanie P5, przytrzymaj RESET i włącz zasilanie. Licznik 10 s jest pomocniczy; zwolnij RESET, gdy zacznie się transfer stock. Program czeka do 8 minut.
+5. Dokładne RRQ recovery.bin wybiera wyłącznie fabryczny R21; dokładne RRQ nazwy ELF wybiera wyłącznie ELF. Inne nazwy nic nie dostają. Po pierwszym transferze pozostaje pasywny monitor, bez automatycznego drugiego transferu. Fabryczny RESET nie uruchamia ELF ani OpenWrt.
+6. Eksportuj stock recovery.bin w GUI: wybierz zweryfikowany ZIP/BIN, kliknij Eksportuj. Plik identyczny bajtowo z oryginalnym BIN, tylko nazwa TFTP. Do Tftpd64/32 (zamknij wbudowany serwer przed uruchomieniem zewnętrznego). Możesz również użyć CLI: P5-LAN-LOADER-x64.exe --prepare-stock "R21.zip" "recovery.bin". Nie nadpisuje istniejącego pliku.
+7. Cztery obrazy Cudy M3000 25.12.7 (MT7981/filogic, layout ubootmod) są blokowane na podstawie SHA-256; rozpoznawane są także nagłówki SPI-NAND preloader i FIP. Nie zamieniaj ich nazw na recovery.bin. P5 R21 to Qualcomm IPQ5018.
+8. Nie dostarczamy przejściowego obrazu podpisanego dla P5 ani nie twierdzimy, że nastąpił boot. Własny sysupgrade/P5 RC3 jest przewidziany dla właściwego działającego środowiska OpenWrt, a ELF wymaga potwierdzonego sposobu uruchomienia RAM (np. U-Boot/UART).

@@ -32,6 +32,7 @@ type guiStatus struct {
  DeadlineMS int64
  AckMS int64
  Mode string
+ Selected string
  Done,Total int
  Log []string
 }
@@ -72,7 +73,7 @@ func (a *guiApp) stop(){
  a.mu.Lock();defer a.mu.Unlock()
  if a.cancel!=nil{a.cancel()}
 }
-func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte,autoPanel ...bool)error{
+func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte,autoPanel bool,auto map[string][]byte)error{
  a.mu.Lock()
  if a.state.Running{a.mu.Unlock();return fmt.Errorf("Sesja już działa")}
  if a.parent.Err()!=nil{a.mu.Unlock();return fmt.Errorf("Program jest zamykany")}
@@ -103,6 +104,8 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte,autoPa
   }
   if mode=="7"{cancelTransfer();a.note("WYBRANO TEST PANELU — bez TFTP, bez firmware.",logger);checkPanels();return}
   if mode=="1"{a.note("WYBRANO TEST LAN — 0 B, bez transferu.",logger)
+  }else if mode=="8"{
+   a.note(fmt.Sprintf("AUTO RRQ: %s (%d B) lub %s (%d B). Pierwsze zgodne RRQ, tylko jeden transfer.",stockName,len(auto[stockName]),ramName,len(auto[ramName])),logger)
   }else{a.note(fmt.Sprintf("WYBRANO TRANSFER TFTP — %s | %d B | SHA-256 %s",name,len(data),digest(data)),logger)}
   cleanup,e:=prepareIP(index)
   if e!=nil{report("STOP: "+e.Error()+"; jeżeli potrzeba, uruchom START.cmd jako administrator.",-1);return}
@@ -119,15 +122,24 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte,autoPa
   if peer!=nil{target=peer.String()}
   a.setPhase("waiting-reset")
   report("GOTOWE "+addrPC+":69; "+target+". Czekam na właściwe RRQ.",0)
-  if mode=="3"{
+  if mode=="8"{
+   a.note("AUTO: recovery.bin = oryginalny stock; nazwa ELF = RAM-only. Nie zamieniam obrazów. Po pierwszym transferze koniec wysyłania. Wyłącz zasilanie P5, przytrzymaj RESET i włącz zasilanie, aby przywrócić stock.",logger)
+  }else if mode=="3"{
    a.note("CZEKAM na oryginalną nazwę ELF. RRQ recovery.bin jest ignorowane; sesja pozostaje w nasłuchu.",logger)
   }else{
    a.note("Wyłącz zasilanie, przytrzymaj RESET i włącz P5. Trzymaj RESET do RRQ (test) lub rozpoczęcia transferu (stock). 10 s to wskazówka.",logger)
   }
-  if mode=="1"{a.note("Test: nie wysyłam firmware.",logger)}else{a.note("Uzbrojono TFTP dla "+name+"; transfer dopiero po zgodnym RRQ.",logger)}
+  if mode=="1"{a.note("Test: nie wysyłam firmware.",logger)}else if mode!="8"{a.note("Uzbrojono TFTP dla "+name+"; transfer dopiero po zgodnym RRQ.",logger)}
   if mode=="6"{a.note("WŁASNY recovery BIN — podpis i zgodność z NAND NIE POTWIERDZONE; wysyłam oryginalne bajty bez modyfikacji.",logger)}
   var actualPeer net.IP
-  if mode=="1"{e=observeRequests(transferCtx,listener,peer,report)}else{actualPeer,e=receiveOne(transferCtx,listener,peer,name,data,report,false)}
+  if mode=="1"{e=observeRequests(transferCtx,listener,peer,report)}else{
+   candidates:=auto
+   if mode!="8"{candidates=map[string][]byte{name:data}}
+   actualPeer,name,e=receiveSelected(transferCtx,listener,peer,candidates,report,false,func(chosen string,total int){
+    a.mu.Lock();a.state.Selected=chosen;a.state.Total=total;a.mu.Unlock()
+   })
+   data=candidates[name]
+  }
   if e!=nil&&transferCtx.Err()==nil{a.setPhase("error");report("STOP: "+e.Error(),-1);return}
   if e!=nil{
    if transferCtx.Err()==context.DeadlineExceeded{a.setPhase("timeout")}else{a.setPhase("cancelled")}
@@ -145,7 +157,7 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte,autoPa
    stats,monitorErr:=observePostAck(ctx,listener,actualPeer,postAckWindow,postAckGrace,func(msg string,done int){a.note(msg,logger)})
    a.setPhase("ack")
    report(postAckSummary(stats,monitorErr),len(data))
-   if monitorErr==nil&&ctx.Err()==nil&&len(autoPanel)>0&&autoPanel[0]{_ = listener.Close();checkPanels()}
+   if monitorErr==nil&&ctx.Err()==nil&&autoPanel{_ = listener.Close();checkPanels()}
   }else{a.setPhase("test-pass")}
  }()
  return nil
@@ -153,10 +165,13 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte,autoPa
 // Read and validate uploads in a temporary local file; never expose a serving
 // directory or select a transfer mode from an unverified extension alone.
 func saveGUIUpload(r *http.Request)(path,ext string,e error){
- src,h,e:=r.FormFile("firmware");if e!=nil{return "","",e}
+ return saveNamedUpload(r,"firmware")
+}
+func saveNamedUpload(r *http.Request,field string)(path,ext string,e error){
+ src,h,e:=r.FormFile(field);if e!=nil{return "","",e}
  defer src.Close()
  ext=strings.ToLower(filepath.Ext(h.Filename))
- switch ext{case ".bin",".zip",".elf",".itb",".ubi",".mbn":default:return "","",fmt.Errorf("Wybierz BIN, ZIP, ELF, ITB, UBI lub MBN")}
+ switch ext{case ".bin",".zip",".elf",".itb",".ubi",".mbn",".fip":default:return "","",fmt.Errorf("Wybierz BIN, ZIP, ELF, ITB, UBI, MBN lub FIP")}
  tmp,e:=os.CreateTemp("","p5-lan-upload-*"+ext);if e!=nil{return "","",e}
  path=tmp.Name()
  n,err:=io.Copy(tmp,io.LimitReader(src,33*1024*1024+1));ce:=tmp.Close()
@@ -175,6 +190,10 @@ func inspectGUIUpload(path,ext string)(guiInspection,error){
  var out guiInspection
  info,e:=inspectImage(path);if e!=nil{return out,e}
  out.Info=info
+ if foreignM3000(info.SHA256)||strings.Contains(info.Format,"preloader")||strings.Contains(info.Format,"Firmware FIP"){
+  out.Hint="BLOKADA: obraz bootloadera lub sprzętu innego niż P5. Nie wysyłać pod nazwą recovery.bin."
+  return out,nil
+ }
  if ext==".bin"||ext==".zip"{
   if _,name,e:=readPayload(path,"2");e==nil&&name==stockName{
    out.SuggestedMode="2"
@@ -234,6 +253,21 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
   result,e:=inspectGUIUpload(path,ext);if e!=nil{guiError(w,400,e);return}
   guiJSON(w,result)
  })
+ mux.HandleFunc(prefix+"prepare-stock",func(w http.ResponseWriter,r *http.Request){
+  if r.Method!="POST"{http.Error(w,"method",405);return}
+  if a.snapshot().Running{guiError(w,409,fmt.Errorf("Zatrzymaj sesję przed eksportem"));return}
+  r.Body=http.MaxBytesReader(w,r.Body,35*1024*1024)
+  if e:=r.ParseMultipartForm(1<<20);e!=nil{guiError(w,400,e);return}
+  if r.MultipartForm!=nil{defer r.MultipartForm.RemoveAll()}
+  path,ext,e:=saveGUIUpload(r);if e!=nil{guiError(w,400,e);return}
+  defer os.Remove(path)
+  if ext!=".bin"&&ext!=".zip"{guiError(w,400,fmt.Errorf("Wybierz oryginalny R21 BIN/ZIP"));return}
+  data,_,e:=readPayload(path,"2");if e!=nil{guiError(w,400,e);return}
+  w.Header().Set("Content-Type","application/octet-stream")
+  w.Header().Set("Content-Disposition","attachment; filename=recovery.bin")
+  w.Header().Set("X-Content-SHA256",stockSHA)
+  _,_=w.Write(data)
+ })
  mux.HandleFunc(prefix+"start",func(w http.ResponseWriter,r *http.Request){
   if r.Method!="POST"{http.Error(w,"method",405);return}
   if a.snapshot().Running{guiError(w,409,fmt.Errorf("Sesja już działa"));return}
@@ -241,14 +275,27 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
   if e:=r.ParseMultipartForm(1<<20);e!=nil{guiError(w,400,e);return}
   if r.MultipartForm!=nil{defer r.MultipartForm.RemoveAll()}
   mode:=r.FormValue("mode")
-  if mode!="1"&&mode!="2"&&mode!="3"&&mode!="6"&&mode!="7"{guiError(w,400,fmt.Errorf("Wybierz tryb"));return}
+  if mode!="1"&&mode!="2"&&mode!="3"&&mode!="6"&&mode!="7"&&mode!="8"{guiError(w,400,fmt.Errorf("Wybierz tryb"));return}
   if r.FormValue("isolated")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź własny P5 i odizolowany LAN"));return}
   idx,e:=strconv.Atoi(r.FormValue("interface"));if e!=nil||idx<=0{guiError(w,400,fmt.Errorf("Wybierz kartę Ethernet"));return}
   var peer net.IP
   if s:=strings.TrimSpace(r.FormValue("peer"));s!=""&&mode!="7"{peer,e=peerAddress(s);if e!=nil{guiError(w,400,e);return}}
   var data []byte
   var name string
-  if mode=="3"{
+  var auto map[string][]byte
+  if mode=="8"{
+   if r.FormValue("consent")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź oba tryby: stock może przywrócić ustawienia fabryczne; ELF tylko RAM"));return}
+   path,ext,err:=saveGUIUpload(r);if err!=nil{guiError(w,400,err);return}
+   defer os.Remove(path)
+   if ext!=".bin"&&ext!=".zip"{guiError(w,400,fmt.Errorf("AUTO wymaga oryginalnego R21 BIN/ZIP jako stock"));return}
+   stock,_,err:=readPayload(path,"2");if err!=nil{guiError(w,400,err);return}
+   ep,ee,err:=saveNamedUpload(r,"elfFirmware")
+   if err==http.ErrMissingFile{ep=filepath.Join("RAM-ONLY",ramName)
+   }else if err!=nil{guiError(w,400,err);return
+   }else{defer os.Remove(ep);if ee!=".elf"{guiError(w,400,fmt.Errorf("Drugi obraz musi być ELF"));return}}
+   elf,_,err:=readPayload(ep,"3");if err!=nil{guiError(w,400,err);return}
+   auto,e=autoPayloads(stock,elf)
+  }else if mode=="3"{
    if r.FormValue("consent")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź konfigurację bootloadera RAM-only"));return}
    path,ext,err:=saveGUIUpload(r)
    if err==http.ErrMissingFile{
@@ -276,7 +323,7 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
    if peer==nil{peer=net.ParseIP("192.168.1.119")}
   }
   if e!=nil{guiError(w,400,e);return}
-  if e=a.begin(idx,mode,name,peer,data,r.FormValue("panelAfter")=="yes");e!=nil{guiError(w,409,e);return}
+  if e=a.begin(idx,mode,name,peer,data,r.FormValue("panelAfter")=="yes",auto);e!=nil{guiError(w,409,e);return}
   guiJSON(w,map[string]bool{"ok":true})
  })
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
@@ -299,7 +346,7 @@ func runGUI()error{
  a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet.",Phase:"idle"}}
  srv:=&http.Server{Handler:a.handler(prefix,origin),ReadHeaderTimeout:5*time.Second,ReadTimeout:2*time.Minute,WriteTimeout:2*time.Minute,MaxHeaderBytes:32768}
  url:=origin+prefix
- fmt.Println("Cudy P5 LAN Loader 2.1 — panel lokalny:",url)
+ fmt.Println("Cudy P5 LAN Loader 2.2 — panel lokalny:",url)
  fmt.Println("Zamknij program przez Ctrl+C po zatrzymaniu TFTP.")
  if runtime.GOOS=="windows"{_ = exec.Command("rundll32","url.dll,FileProtocolHandler",url).Start()}else{_ = exec.Command("xdg-open",url).Start()}
  go func(){<-ctx.Done();a.stop();shutdown,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();_ = srv.Shutdown(shutdown)}()
@@ -308,3 +355,4 @@ func runGUI()error{
  if e==http.ErrServerClosed{return nil}
  return e
 }
+

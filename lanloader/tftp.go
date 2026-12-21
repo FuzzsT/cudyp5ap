@@ -97,33 +97,45 @@ func serveWithPolicy(ctx context.Context, listener *net.UDPConn, expected net.IP
 
 // receiveOne leaves the listening socket open for passive post-ACK monitoring.
 func receiveOne(ctx context.Context, listener *net.UDPConn, expected net.IP, name string, data []byte, events eventFunc, stopOnStock bool)(net.IP,error){
-	buf:=make([]byte,2048)
-	var lastReject time.Time
-	for{
-        if e:=ctx.Err();e!=nil{return nil,e}
-        _=listener.SetReadDeadline(time.Now().Add(250*time.Millisecond))
-		n,peer,e:=listener.ReadFromUDP(buf);if e!=nil{
-            if ctx.Err()!=nil{return nil,ctx.Err()}
-            if ne,ok:=e.(net.Error);ok&&ne.Timeout(){continue}
-            return nil,e
-        }
-        if ctx.Err()!=nil{return nil,ctx.Err()}
-		request,ok:=parseRRQ(buf[:n])
-        if ok&&peerAllowed(expected,peer.IP)&&name==ramName&&request==stockName{
-            if stopOnStock{return nil,errStockRecoveryRequested}
-            if time.Since(lastReject)>time.Second{
-                events(fmt.Sprintf("P5 %s żąda recovery.bin; ELF NIE wysłano. Nadal czekam na %s.",peer.IP,ramName),-1)
-                lastReject=time.Now()
-            }
-            continue
-        }
-		if !peerAllowed(expected,peer.IP)||!ok||request!=name{
-			if ok&&time.Since(lastReject)>time.Second{events(fmt.Sprintf("RRQ od %s: %q — odrzucono (oczekiwano %s / %s)",peer.IP,request,expected,name),-1);lastReject=time.Now()};continue
-		}
-		events("RRQ "+name+" od "+peer.IP.String(),0)
-		bind:=listener.LocalAddr().(*net.UDPAddr).IP
-		return append(net.IP(nil),peer.IP...),transfer(ctx,bind,peer,data,events)
-	}
+ peer,_,e:=receiveSelected(ctx,listener,expected,map[string][]byte{name:data},events,stopOnStock,nil)
+ return peer,e
+}
+
+// receiveSelected dispatches exactly one approved payload by an exact RRQ name.
+// A second RRQ after completion is observed, never automatically transferred.
+func receiveSelected(ctx context.Context, listener *net.UDPConn, expected net.IP, payloads map[string][]byte, events eventFunc, stopOnStock bool, selected func(string,int))(net.IP,string,error){
+ buf:=make([]byte,2048)
+ var lastReject time.Time
+ for{
+  if e:=ctx.Err();e!=nil{return nil,"",e}
+  _=listener.SetReadDeadline(time.Now().Add(250*time.Millisecond))
+  n,peer,e:=listener.ReadFromUDP(buf)
+  if e!=nil{
+   if ctx.Err()!=nil{return nil,"",ctx.Err()}
+   if ne,ok:=e.(net.Error);ok&&ne.Timeout(){continue}
+   return nil,"",e
+  }
+  if ctx.Err()!=nil{return nil,"",ctx.Err()}
+  request,ok:=parseRRQ(buf[:n])
+  if !ok||!peerAllowed(expected,peer.IP){continue}
+  data,available:=payloads[request]
+  if !available||(request!=stockName&&request!=ramName)||len(data)==0{
+   if request==stockName&&payloads[ramName]!=nil&&stopOnStock{return nil,"",errStockRecoveryRequested}
+   if time.Since(lastReject)>time.Second{
+    if request==stockName&&payloads[ramName]!=nil{
+     events(fmt.Sprintf("P5 %s żąda recovery.bin; ELF NIE wysłano. Nadal czekam na %s.",peer.IP,ramName),-1)
+    }else{
+     events(fmt.Sprintf("RRQ od %s: %q — brak uzbrojonego obrazu dla tej nazwy. 0 B; nadal czekam.",peer.IP,request),-1)
+    }
+    lastReject=time.Now()
+   }
+   continue
+  }
+  if selected!=nil{selected(request,len(data))}
+  events("RRQ "+request+" od "+peer.IP.String(),0)
+  bind:=listener.LocalAddr().(*net.UDPAddr).IP
+  return append(net.IP(nil),peer.IP...),request,transfer(ctx,bind,peer,data,events)
+ }
 }
 
 // observeRequests is a passive single-result test. It sends no datagrams.
@@ -149,3 +161,4 @@ func observeRequests(ctx context.Context, listener *net.UDPConn, expected net.IP
   return nil
  }
 }
+
