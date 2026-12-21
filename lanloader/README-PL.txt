@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.8 - Windows portable x64/x86
+CUDY P5 LAN LOADER 1.9 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -54,3 +54,6 @@ WAŻNE v1.7: brak automatycznego przełączania na Test LAN. Wybór pliku automa
 
 v1.8: RAM-only ma wyraźny przycisk UZBRÓJ / CZEKAJ NA ELF. RRQ recovery.bin nie przerywa już nasłuchu; program ignoruje to żądanie i nadal czeka na oryginalną nazwę ELF. Po upływie 8 minut lub kliknięciu Zatrzymaj sesja kończy się. Nie uruchamia ELF automatycznie.
 Własny recovery.bin (GUI / CLI 6): wyłącznie lokalny BIN przeznaczony do recovery tego konkretnego P5. Wskaż plik, zweryfikuj wynik analizy, wybierz ręcznie tryb i potwierdź zgodność oraz ryzyko. Domyślny peer 192.168.1.119. Program udostępnia niezmienione bajty pod nazwą recovery.bin, wyłącznie na zgodne RRQ. Blokuje rozpoznane ELF, FIT/ITB, UBI, tar/gzip, ZIP i znane obrazy OpenWrt nieprzeznaczone do fabrycznego recovery. Nierozpoznany kontener NIE jest dowodem poprawności ani podpisu. Nie używaj recovery-LuCI-ONLY.bin ani sysupgrade; nie ma potwierdzonej ścieżki pierwszej instalacji OpenWrt bez UART. Nie wysyłaj plików o nieznanym przeznaczeniu. Po końcowym ACK GUI pokazuje osobny status 100% transferu oraz orientacyjne 120 s oczekiwania dla BIN, nie potwierdzenie flashowania. Sprawdź kontrolki i nie przerywaj zasilania w trakcie zapisu.
+
+
+v1.9: po końcowym ACK program zachowuje na 120 s lokalny adres i nasłuch UDP 69, wyłącznie pasywny dla IP klienta, który zakończył transfer. Nie udostępnia ponownie danych. Pierwsze 2 s mogą zawierać zaległe RRQ; późniejsze powtórki są liczone osobno. Po obserwacji (lub Zakończ obserwację) program usuwa tylko własny tymczasowy adres. Ponowne żądanie recovery.bin nie jest samo w sobie dowodem błędu podpisu; brak RRQ też nie potwierdza bootowania. Raport odróżnia nazwę zażądaną od oczekiwanej i kontynuowane czekanie ELF od starego zablokowanego trybu. KOPIUJ-RAPORT.cmd tworzy lokalny raport i kopiuje go do schowka, aby wkleić go do rozmowy przez Ctrl+V. Można przeciągnąć folder logów na ten plik CMD.

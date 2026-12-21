@@ -15,7 +15,7 @@ progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre
 .note{font-size:13px;color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere}.warning{color:var(--danger)}.bar{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;white-space:nowrap} [hidden]{display:none!important}
 @media(max-width:730px){.grid{grid-template-columns:1fr}main{padding:16px}header{align-items:flex-start}h1{font-size:22px}}
 </style></head>
-<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v1.8</small></div><div class="bar">192.168.1.88:69</div></header><p class="note">Panel fabryczny Cudy: <strong>192.168.10.1</strong> (normalny tryb pracy). TFTP: 192.168.1.88 → P5 192.168.1.119. Nie zamieniaj tych adresów. Analiza pliku bez transferu: SPRAWDZ-BIN.cmd.</p>
+<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v1.9</small></div><div class="bar">192.168.1.88:69</div></header><p class="note">Panel fabryczny Cudy: <strong>192.168.10.1</strong> (normalny tryb pracy). TFTP: 192.168.1.88 → P5 192.168.1.119. Nie zamieniaj tych adresów. Analiza pliku bez transferu: SPRAWDZ-BIN.cmd.</p>
 <div class="grid"><section class="panel"><h2>Połączenie i plik</h2>
 <form id="config">
 <label for="mode">Tryb</label><select name="mode" id="mode" required>
@@ -43,7 +43,7 @@ progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre
  <div id="resetTimerPanel" hidden><div class="row"><button id="resetTimer" type="button">Włączyłem P5 z RESET — licz 10 s</button></div><p id="resetClock" class="note"></p></div>
 </div><progress id="progress" max="100" value="0"></progress><small id="bytes">0 B</small>
 <label for="logs">Dziennik zdarzeń</label><pre id="logs" aria-live="polite"></pre><div class="row"><button id="copyLog" type="button" disabled>Kopiuj log</button></div><p id="copyStatus" class="note"></p>
-<p class="note">Końcowy ACK potwierdza przesłanie pliku, nie podpis, flashowanie ani uruchomienie ELF. Log jest zapisywany obok programu.</p>
+<p class="note">Po końcowym ACK: 120 s pasywnego monitorowania. Program nie wysyła ponownie pliku. ACK nie potwierdza podpisu, flashowania ani bootowania. Log jest zapisywany obok programu.</p>
 </section></div></main>
 <script>
 const $=id=>document.getElementById(id);
@@ -92,9 +92,10 @@ function renderPhase(s){
  const waiting=s.Running&&s.Phase==="waiting-reset";
  const transferring=s.Running&&s.Phase==="transferring";
  const passed=!s.Running&&s.Phase==="test-pass";
- const ack=s.Phase==="ack";
+ const ack=s.Phase==="ack"||s.Phase==="post-ack";
  $("resetGuide").hidden=!waiting&&!transferring&&!passed&&!ack;
  $("resetTimerPanel").hidden=!waiting;
+ $("stop").textContent=s.Phase==="post-ack"?"Zakończ obserwację":"Zatrzymaj";
  $("resetTimer").textContent=s.Mode==="3"?"Uruchomiłem P5 — licz 10 s":"Włączyłem P5 z RESET — licz 10 s";
  if(!waiting)holdStarted=0;
  if(waiting){
@@ -117,8 +118,8 @@ function renderPhase(s){
  }else if(ack){
   $("guideTitle").textContent="TRANSFER 100% — ACK otrzymany";
   $("guideText").textContent=s.Mode==="3"?"ELF odebrany; uruchomienie niepotwierdzone.":"Plik odebrany przez P5. Poczekaj na kontrolki i normalny panel routera. Nie odłączaj zasilania; podpis i instalacja pozostają niepotwierdzone.";
-  const left=Math.max(0,Math.ceil((s.AckMS+120000-Date.now())/1000));
-  $("waitTime").textContent=s.Mode==="3"?"":left?"Orientacyjne oczekiwanie po transferze: "+left+" s.":"Minęły 2 minuty; sprawdź stan P5, nie wyłączaj go w trakcie zapisu.";
+  const left=Math.max(0,Math.ceil((s.DeadlineMS-Date.now())/1000));
+  $("waitTime").textContent=s.Phase==="post-ack"?"Monitoruję ponowne RRQ bez wysyłania pliku. Pozostało "+left+" s.":"Obserwacja zakończona. Sprawdź kontrolki i panel; nie wyłączaj P5 w trakcie zapisu.";
  }
 }
 async function status(){

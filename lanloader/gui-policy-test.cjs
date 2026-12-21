@@ -28,4 +28,7 @@ assert.equal(canArm("3",true,"",true),false);
 assert.ok(html.includes('value="6"'));
 assert.ok(script.includes("UZBRÓJ / CZEKAJ NA ELF"));
 assert.ok(script.includes('s.Phase==="ack"'));
-console.log("GUI ARM POLICY: PASS — 19 UI checks");
+assert.ok(script.includes('s.Phase==="post-ack"'));
+assert.ok(script.includes("Zakończ obserwację"));
+assert.ok(script.includes("Monitoruję ponowne RRQ bez wysyłania pliku"));
+console.log("GUI ARM POLICY: PASS — 22 UI checks");

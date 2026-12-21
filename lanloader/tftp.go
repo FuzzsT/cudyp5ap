@@ -62,14 +62,26 @@ func serve(ctx context.Context, listener *net.UDPConn, expected net.IP, name str
 }
 func serveWithPolicy(ctx context.Context, listener *net.UDPConn, expected net.IP, name string, data []byte, events eventFunc, stopOnStock bool)error{
 	defer listener.Close()
-	go func(){<-ctx.Done();listener.Close()}()
+	_,e:=receiveOne(ctx,listener,expected,name,data,events,stopOnStock)
+	return e
+}
+
+// receiveOne leaves the listening socket open for passive post-ACK monitoring.
+func receiveOne(ctx context.Context, listener *net.UDPConn, expected net.IP, name string, data []byte, events eventFunc, stopOnStock bool)(net.IP,error){
 	buf:=make([]byte,2048)
 	var lastReject time.Time
 	for{
-		n,peer,e:=listener.ReadFromUDP(buf);if e!=nil{if ctx.Err()!=nil{return ctx.Err()};return e}
+        if e:=ctx.Err();e!=nil{return nil,e}
+        _=listener.SetReadDeadline(time.Now().Add(250*time.Millisecond))
+		n,peer,e:=listener.ReadFromUDP(buf);if e!=nil{
+            if ctx.Err()!=nil{return nil,ctx.Err()}
+            if ne,ok:=e.(net.Error);ok&&ne.Timeout(){continue}
+            return nil,e
+        }
+        if ctx.Err()!=nil{return nil,ctx.Err()}
 		request,ok:=parseRRQ(buf[:n])
         if ok&&peerAllowed(expected,peer.IP)&&name==ramName&&request==stockName{
-            if stopOnStock{return errStockRecoveryRequested}
+            if stopOnStock{return nil,errStockRecoveryRequested}
             if time.Since(lastReject)>time.Second{
                 events(fmt.Sprintf("P5 %s żąda recovery.bin; ELF NIE wysłano. Nadal czekam na %s.",peer.IP,ramName),-1)
                 lastReject=time.Now()
@@ -81,7 +93,7 @@ func serveWithPolicy(ctx context.Context, listener *net.UDPConn, expected net.IP
 		}
 		events("RRQ "+name+" od "+peer.IP.String(),0)
 		bind:=listener.LocalAddr().(*net.UDPAddr).IP
-		return transfer(ctx,bind,peer,data,events)
+		return append(net.IP(nil),peer.IP...),transfer(ctx,bind,peer,data,events)
 	}
 }
 

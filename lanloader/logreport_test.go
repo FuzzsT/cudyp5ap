@@ -22,3 +22,16 @@ func TestParseExplainerIsNotRRQ(t *testing.T){
  r,e:=scanLog(strings.NewReader("P5 żąda recovery.bin (fabryczny tryb RESET/TFTP). Test nie potwierdza akceptacji OpenWrt ani uruchomienia ELF.\nNASLUCH UDP 6666\n"))
  if e!=nil||r.StockRRQ!=0||r.UDP6666!=0||r.Blocked!=0{t.Fatal(r,e)}
 }
+
+func TestLogRequestedNotExpectedAndMonitor(t *testing.T){
+ raw:=`RRQ od 192.168.1.119: "p5-ramtest-NOT-FOR-FLASH.elf" — odrzucono (oczekiwano 192.168.1.119 / recovery.bin)
+RRQ od 192.168.1.119: "other.bin" — odrzucono (oczekiwano 192.168.1.119 / recovery.bin)
+P5 192.168.1.119 żąda recovery.bin; ELF NIE wysłano. Nadal czekam na p5-ramtest-NOT-FOR-FLASH.elf.
+ACK końcowy: transfer zakończony.
+WCZESNE PO ACK RRQ od 192.168.1.119: "recovery.bin" — tylko obserwacja, 0 B wysłanych.
+MONITOR PO ACK zakończony | wczesne RRQ: 2 | późniejsze recovery.bin: 4 | ELF: 1 | inne: 1 | nie wysłano ponownie pliku; wynik instalacji niepotwierdzony.
+`
+ r,e:=scanLog(strings.NewReader(raw))
+ if e!=nil||r.StockRRQ!=2||r.ELFRRQ!=1||r.OtherRRQ!=1||r.Blocked!=0||r.ELFWaiting!=1||r.Ack!=1||r.PostAckEarly!=2||r.PostAckStock!=4||r.PostAckELF!=1||r.PostAckOther!=1||r.MonitorSummaries!=1{t.Fatal(r,e)}
+ if !strings.Contains(renderLogReport(r),"Nie dowodzi bledu podpisu"){t.Fatal("missing cautious conclusion")}
+}

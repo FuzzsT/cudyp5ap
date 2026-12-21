@@ -110,7 +110,7 @@ func observeNetconsole(ctx context.Context,peer net.IP,l *log.Logger){
  }
 }
 func run()error {
- fmt.Println("CUDY P5 LAN LOADER 1.8 | Windows | bez UART")
+ fmt.Println("CUDY P5 LAN LOADER 1.9 | Windows | bez UART")
  fmt.Println("Panel Cudy w normalnym trybie: 192.168.10.1; TFTP: PC 192.168.1.88, P5 192.168.1.119")
  fmt.Println("1. Test LAN (1 poprawne RRQ, do 90 s, bez wysylania)")
  fmt.Println("2. TFTP recovery.bin - wybrany oryginalny R21 2.4.27")
@@ -163,8 +163,8 @@ func run()error {
  session,cancel:=context.WithTimeout(ctx,sessionDuration(mode));defer cancel()
  var wg sync.WaitGroup
  wg.Add(1)
- go func(){defer wg.Done();observeNetconsole(session,peer,l)}()
- defer func(){cancel();wg.Wait()}()
+ go func(){defer wg.Done();observeNetconsole(ctx,peer,l)}()
+ defer func(){stop();wg.Wait()}()
  c,e:=net.ListenUDP("udp4",&net.UDPAddr{IP:net.ParseIP(addrPC),Port:69});if e!=nil{return fmt.Errorf("UDP 69: %w; zakoncz inne TFTP lub zezwol programowi w zaporze",e)}
  defer c.Close()
  l.Printf("GOTOWE %s:69. Oczekuje na P5 %s.",addrPC,peer)
@@ -183,10 +183,15 @@ func run()error {
   e=observeRequests(session,c,peer,events)
   if errors.Is(e,context.DeadlineExceeded){l.Print("TEST LAN: BRAK RRQ w czasie 90 s; firmware nie wyslano.")}else if errors.Is(e,context.Canceled){l.Print("TEST LAN: anulowano; firmware nie wyslano.")}
  }else{
-  e=serveWithPolicy(session,c,peer,name,data,events,false)
+  var actualPeer net.IP
+  actualPeer,e=receiveOne(session,c,peer,name,data,events,false)
   if e==nil{
+   cancel()
    l.Print("Koncowy ACK: transfer zakonczony. Akceptacja obrazu/boot ELF NIE zostaly potwierdzone.")
    l.Print("Nie odlaczaj zasilania routera. Sprawdz jego kontrolki i panel.")
+   l.Print("MONITOR PO ACK: 120 s, bez ponownego transferu, Ctrl+C konczy obserwacje.")
+   stats,monitorErr:=observePostAck(ctx,c,actualPeer,postAckWindow,postAckGrace,events)
+   l.Print(postAckSummary(stats,monitorErr))
   }
  }
  if e!=nil&&session.Err()==nil{l.Printf("STOP: %v",e);return e}
