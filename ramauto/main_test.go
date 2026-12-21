@@ -1,12 +1,27 @@
 package main
-import("testing";"fmt";"hash/crc32";"bytes";"context";"time")
-func TestSafety(t *testing.T){
- b:=bytes.Clone(elf);b[0]^=1
- if !verified(elf)||verified(b)||!countOK("Bytes transferred = 428652 (68a6c hex)")||countOK("Bytes transferred = 0"){t.Fatal("size or SHA")}
- s:=fmt.Sprintf("CRC32 for 44000000 ... 44068a6b ==> %08x",crc32.ChecksumIEEE(elf))
- if !crcOK(s)||crcOK(s+s)||crcOK("CRC32 for 44000000 ==> 00000000"){t.Fatal("crc")}
- if !prompt.MatchString("\nIPQ5018# ")||prompt.MatchString("root@OpenWrt:~# ")||len(bootCommands)!=9{t.Fatal("UART")}
- var buf bytes.Buffer
- buf.WriteString("Hit any key to stop autoboot: 1\r\nIPQ5018# ")
- if _,e:=receive(context.Background(),&buf,time.Second,true);e!=nil{t.Fatal(e)}
+import("testing";"net";"context";"bytes";"time";"encoding/binary")
+func TestLAN(t *testing.T){
+ up,off:=candidates([]net.Interface{{Name:"USB LAN",Flags:net.FlagUp},{Flags:net.FlagLoopback|net.FlagUp},{Name:"down"}})
+ if len(up)!=1||len(off)!=1||up[0].Name!="USB LAN"{t.Fatal("adapter")}
+ all,e:=net.Interfaces();if e!=nil{t.Fatal(e)}
+ for _,d:=range all{t.Log(d.Index,wired(d.Index))}
+ ip:=net.ParseIP("192.168.1.1")
+ if !verified(elf)||verified(elf[1:])||eligible(ip,stockName)||eligible(net.ParseIP("192.168.1.119"),ramName)||!eligible(ip,ramName){t.Fatal("filter")}
+}
+func TestTransfer(t *testing.T){
+ ip:=net.IPv4(127,0,0,1)
+ c,e:=net.ListenUDP("udp4",&net.UDPAddr{IP:ip});if e!=nil{t.Fatal(e)};defer c.Close()
+ ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second);defer cancel()
+ done:=make(chan error,1)
+ go func(){done<-transfer(ctx,ip,c.LocalAddr().(*net.UDPAddr),elf,func(string,int){})}()
+ c.SetReadDeadline(time.Now().Add(14*time.Second))
+ var got []byte
+ b:=make([]byte,520)
+ for i:=1;;i++{
+ n,p,e:=c.ReadFromUDP(b);if e!=nil||n<4||b[1]!=3||int(binary.BigEndian.Uint16(b[2:4]))!=i{t.Fatal(i,e)}
+ got=append(got,b[4:n]...);b[1]=4
+ if _,e=c.WriteToUDP(b[:4],p);e!=nil{t.Fatal(e)}
+ if n<516{break}
+ }
+ if e:=<-done;e!=nil||!bytes.Equal(got,elf){t.Fatal("transfer",e)}
 }
