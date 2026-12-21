@@ -110,11 +110,11 @@ func observeNetconsole(ctx context.Context,peer net.IP,l *log.Logger){
  }
 }
 func run()error {
- fmt.Println("CUDY P5 LAN LOADER 1.4 | Windows | bez UART")
+ fmt.Println("CUDY P5 LAN LOADER 1.5 | Windows | bez UART")
  fmt.Println("Panel Cudy w normalnym trybie: 192.168.10.1; TFTP: PC 192.168.1.88, P5 192.168.1.119")
  fmt.Println("1. Test LAN (1 poprawne RRQ, do 90 s, bez wysylania)")
- fmt.Println("2. TFTP oryginalnego R21 2.4.27 jako recovery.bin")
- fmt.Println("3. TFTP RAM-only ELF (TYLKO gdy bootloader sam prosi o dokladna nazwe ELF)")
+ fmt.Println("2. TFTP recovery.bin - wybrany oryginalny R21 2.4.27")
+ fmt.Println("3. TFTP wybranego RAM-only ELF (TYLKO gdy bootloader sam prosi o oryginalna nazwe ELF)")
  fmt.Println("4. Analiza lokalnych logow (bez sieci)")
  fmt.Println("5. Sprawdz obraz BIN/ELF/UBI/ITB (tylko odczyt)")
  fmt.Println("0. Wyjscie")

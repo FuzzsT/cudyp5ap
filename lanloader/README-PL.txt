@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.4 - Windows portable x64/x86
+CUDY P5 LAN LOADER 1.5 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -36,3 +36,8 @@ Raport P5-LAN-ANALIZA-*.txt zostanie zapisany lokalnie. Analizator nie uruchamia
 SPRAWDZANIE OBRAZU OFFLINE
 Przeciagnij plik BIN, ELF, ITB lub UBI na SPRAWDZ-BIN.cmd albo uruchom go i podaj sciezke. Wynik zawiera rozmiar, SHA-256, CRC32 i rozpoznanie naglowka. Znane sumy identyfikuja konkretne pliki, nie dowodza autoryzacji innego obrazu. Program nie modyfikuje pliku i nie wysyla danych.
 Panel fabryczny Cudy w normalnym trybie: 192.168.10.1. TFTP recovery: komputer 192.168.1.88, P5 192.168.1.119 (wedlug logu wlasciciela).
+
+NOWE GUI: WYBOR PLIKU I AUTO ROZPOZNANIE
+Wybierz BIN, ZIP, ELF, ITB lub UBI i kliknij Rozpoznaj i dobierz tryb. Analiza odbywa sie w lokalnym procesie, nie uruchamia serwera TFTP.
+Dokladnie rozpoznany oryginalny R21 2.4.27: tryb 2, automatyczna nazwa TFTP recovery.bin. Wybrany zweryfikowany ELF RC3: tryb 3, wylacznie jego oryginalna nazwa TFTP (lub ELF dolaczony do paczki, gdy nie wybrano pliku). Inne obrazy nie sa automatycznie wysylane.
+Plik recovery-LuCI-ONLY.bin i zgodny sysupgrade sluza do dzialajacego OpenWrt, nie fabrycznego panelu 192.168.10.1 i nie pierwszej instalacji RESET/TFTP. AUTO nie zastapi autoryzacji obrazu ani polecenia bootelf.

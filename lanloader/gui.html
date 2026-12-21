@@ -12,21 +12,21 @@ input[type=file]{padding:7px}.checks label{display:flex;align-items:start;gap:9p
 button.primary{background:var(--accent);border-color:var(--accent);color:#08241c;flex:1}button:disabled{opacity:.42;cursor:not-allowed}
 .status{background:#101820;border:1px solid var(--line);padding:13px;border-radius:8px;min-height:60px;font-weight:600;overflow-wrap:anywhere}
 progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre{background:#101820;padding:12px;border:1px solid var(--line);border-radius:8px;min-height:235px;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Consolas,monospace;color:#d4e4f1;margin:10px 0 0}
-.note{font-size:13px;color:var(--muted);margin:8px 0 0}.warning{color:var(--danger)}.bar{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;white-space:nowrap} [hidden]{display:none!important}
+.note{font-size:13px;color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere}.warning{color:var(--danger)}.bar{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;white-space:nowrap} [hidden]{display:none!important}
 @media(max-width:730px){.grid{grid-template-columns:1fr}main{padding:16px}header{align-items:flex-start}h1{font-size:22px}}
 </style></head>
-<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v1.4</small></div><div class="bar">192.168.1.88:69</div></header><p class="note">Panel fabryczny Cudy: <strong>192.168.10.1</strong> (normalny tryb pracy). TFTP: 192.168.1.88 → P5 192.168.1.119. Nie zamieniaj tych adresów. Analiza pliku bez transferu: SPRAWDZ-BIN.cmd.</p>
+<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v1.5</small></div><div class="bar">192.168.1.88:69</div></header><p class="note">Panel fabryczny Cudy: <strong>192.168.10.1</strong> (normalny tryb pracy). TFTP: 192.168.1.88 → P5 192.168.1.119. Nie zamieniaj tych adresów. Analiza pliku bez transferu: SPRAWDZ-BIN.cmd.</p>
 <div class="grid"><section class="panel"><h2>Połączenie i plik</h2>
 <form id="config">
 <label for="mode">Tryb</label><select name="mode" id="mode">
 <option value="1">Test LAN — jeden RRQ / 90 s, bez transferu</option>
-<option value="2">Przywrócenie stock R21 2.4.27</option>
-<option value="3">RAM-only ELF — tylko żądanie ELF</option></select>
+<option value="2">TFTP recovery.bin — oryginalny R21 2.4.27</option>
+<option value="3">RAM-only ELF — wybierz plik lub użyj z paczki</option></select>
 <label for="iface">Karta Ethernet</label><select name="interface" id="iface" required><option value="">Wybierz kartę Ethernet</option></select>
 <label for="peer">Adres routera (puste = automatyczne RRQ)</label><input id="peer" name="peer" placeholder="np. 192.168.1.119" autocomplete="off">
 <p class="note">W ostatnim logu P5: 192.168.1.119. Automatyczny tryb działa wyłącznie na izolowanym LAN.</p>
-<div id="stock" hidden><label for="firmware">Oryginalny Cudy BIN / ZIP</label><input name="firmware" id="firmware" type="file" accept=".bin,.zip"></div>
-<p id="elf" class="note warning" hidden>ELF w paczce jest tylko do RAM. Fabryczny RESET żąda recovery.bin i nie otrzyma ELF.</p>
+<div id="image"><label for="firmware">Wybierz BIN / ZIP / ELF / ITB / UBI</label><input name="firmware" id="firmware" type="file" accept=".bin,.zip,.elf,.itb,.ubi,.mbn"><div class="row"><button id="inspect" type="button" disabled>Rozpoznaj i dobierz tryb</button><button id="clearImage" type="button" disabled>Wyczyść plik</button></div><p id="imageResult" class="note" role="status"></p></div>
+<p id="elf" class="note warning" hidden>Wybierz zweryfikowany ELF RC3 lub zostaw pole puste, aby użyć pliku z paczki. Fabryczny RESET żąda recovery.bin, nie ELF. Nie jest to polecenie uruchomienia bootelf.</p>
 <div class="checks"><label><input type="checkbox" name="isolated" value="yes" required>To mój P5, połączony bezpośrednio z wybraną kartą, odłączony od innych sieci.</label>
 <label id="confirm" hidden><input type="checkbox" name="consent" id="consent" value="yes"><span id="confirmText"></span></label></div>
 <div class="row"><button id="start" type="submit" class="primary">Uruchom</button><button type="button" id="stop" disabled>Zatrzymaj</button></div>
@@ -40,12 +40,14 @@ const $=id=>document.getElementById(id);
 let busy=false,pending=false;
 function adjust(){
  const mode=$("mode").value;
- $("stock").hidden=mode!=="2";$("elf").hidden=mode!=="3";$("confirm").hidden=mode==="1";
+ $("elf").hidden=mode!=="3";$("confirm").hidden=mode==="1";
  $("firmware").required=mode==="2";$("consent").required=mode!=="1";
  $("confirmText").textContent=mode==="2"?"Przywrócenie stock może usunąć ustawienia P5.":"Bootloader został skonfigurowany do żądania oryginalnej nazwy ELF.";
  $("consent").checked=false;
 }
 $("mode").addEventListener("change",adjust);adjust();
+$("firmware").addEventListener("change",()=>{$("imageResult").textContent="";$("inspect").disabled=busy||pending||!$("firmware").files.length;$("clearImage").disabled=busy||pending||!$("firmware").files.length;$("consent").checked=false});
+$("clearImage").addEventListener("click",()=>{$("firmware").value="";$("imageResult").textContent="";$("inspect").disabled=true;$("clearImage").disabled=true;$("consent").checked=false});
 async function request(path,options){
  const r=await fetch(path,options);const v=await r.json();if(!r.ok)throw Error(v.error||r.status);return v;
 }
@@ -53,7 +55,7 @@ async function status(){
  try{
   const s=await request("status");
   busy=s.Running;
-  $("start").disabled=busy||pending;$("stop").disabled=!busy;
+  $("start").disabled=busy||pending;$("stop").disabled=!busy;$("inspect").disabled=busy||pending||!$("firmware").files.length;$("clearImage").disabled=busy||pending||!$("firmware").files.length;
   $("status").textContent=s.Status||"Gotowy";
   $("progress").value=s.Total>0?Math.min(100,100*s.Done/s.Total):0;
   $("bytes").textContent=s.Done.toLocaleString("pl-PL")+" / "+s.Total.toLocaleString("pl-PL")+" B";
@@ -69,9 +71,20 @@ async function status(){
  }catch(e){$("problem").textContent="Nie można odczytać kart sieciowych: "+e.message}
  await status();setInterval(status,700)
 })();
+$("inspect").addEventListener("click",async()=>{
+ if(busy||pending||!$("firmware").files.length)return;
+ pending=true;$("inspect").disabled=true;$("start").disabled=true;$("problem").textContent="";$("imageResult").textContent="Analiza lokalna...";
+ try{
+  const form=new FormData();form.append("firmware",$("firmware").files[0]);
+  const v=await request("inspect",{method:"POST",body:form}),i=v.Info;
+  $("imageResult").textContent=i.Format+" · "+i.Size.toLocaleString("pl-PL")+" B · SHA-256: "+i.SHA256+" · "+i.Known+" — "+v.Hint;
+  $("mode").value=v.SuggestedMode||"1";adjust();
+ }catch(e){$("imageResult").textContent="";$("problem").textContent=e.message}
+ finally{pending=false;$("start").disabled=busy;$("inspect").disabled=busy||!$("firmware").files.length}
+});
 $("config").addEventListener("submit",async e=>{
  e.preventDefault();if(busy||pending)return;pending=true;$("problem").textContent="";$("start").disabled=true;
- try{await request("start",{method:"POST",body:new FormData($("config"))});await status()}catch(e){$("problem").textContent=e.message}finally{pending=false;$("start").disabled=busy}
+ try{const form=new FormData($("config"));if($("mode").value==="1")form.delete("firmware");await request("start",{method:"POST",body:form});await status()}catch(e){$("problem").textContent=e.message}finally{pending=false;$("start").disabled=busy;$("inspect").disabled=busy||!$("firmware").files.length}
 });
 $("stop").addEventListener("click",async()=>{try{await request("stop",{method:"POST"});await status()}catch(e){$("problem").textContent=e.message}});
 </script></body></html>

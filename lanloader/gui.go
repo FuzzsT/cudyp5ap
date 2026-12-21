@@ -113,6 +113,52 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
  }()
  return nil
 }
+// Read and validate uploads in a temporary local file; never expose a serving
+// directory or select a transfer mode from an unverified extension alone.
+func saveGUIUpload(r *http.Request)(path,ext string,e error){
+ src,h,e:=r.FormFile("firmware");if e!=nil{return "","",e}
+ defer src.Close()
+ ext=strings.ToLower(filepath.Ext(h.Filename))
+ switch ext{case ".bin",".zip",".elf",".itb",".ubi",".mbn":default:return "","",fmt.Errorf("Wybierz BIN, ZIP, ELF, ITB, UBI lub MBN")}
+ tmp,e:=os.CreateTemp("","p5-lan-upload-*"+ext);if e!=nil{return "","",e}
+ path=tmp.Name()
+ n,err:=io.Copy(tmp,io.LimitReader(src,33*1024*1024+1));ce:=tmp.Close()
+ if err!=nil||ce!=nil||n==0||n>33*1024*1024{os.Remove(path);return "","",fmt.Errorf("Nieprawidłowy rozmiar lub błąd odczytu pliku")}
+ return path,ext,nil
+}
+
+type guiInspection struct {
+ Info imageInfo
+ SuggestedMode string
+ Hint string
+}
+
+func inspectGUIUpload(path,ext string)(guiInspection,error){
+ var out guiInspection
+ info,e:=inspectImage(path);if e!=nil{return out,e}
+ out.Info=info
+ if ext==".bin"||ext==".zip"{
+  if _,name,e:=readPayload(path,"2");e==nil&&name==stockName{
+   out.SuggestedMode="2"
+   out.Hint="Rozpoznano oryginalny R21 2.4.27. TFTP udostępni go jako recovery.bin dopiero po potwierdzeniu i Uruchom. To przywraca Cudy, nie instaluje OpenWrt."
+   return out,nil
+  }
+ }
+ if ext==".elf"{
+  if _,name,e:=readPayload(path,"3");e==nil&&name==ramName{
+   out.SuggestedMode="3"
+   out.Hint="Rozpoznano RAM-only ELF RC3. TFTP odpowie wyłącznie na oryginalną nazwę ELF; nie pod nazwą recovery.bin i nie uruchomi bootelf."
+   return out,nil
+  }
+ }
+ if strings.HasPrefix(info.Known,"OpenWrt P5 RC3"){
+  out.Hint="To obraz OpenWrt dla odpowiedniego layoutu. Sysupgrade/recovery-LuCI-ONLY.bin wymaga działającego zgodnego OpenWrt; initramfs lub factory UBI wymaga odpowiedniej istniejącej ścieżki recovery. Nie podawaj go do fabrycznego RESET/TFTP jako recovery.bin."
+ }else{
+  out.Hint="Brak zweryfikowanego trybu pierwszej instalacji dla tego pliku. Nic nie wysłano. Sama nazwa recovery.bin, CRC i typ nagłówka nie potwierdzają podpisu."
+ }
+ return out,nil
+}
+
 func guiJSON(w http.ResponseWriter,v any){w.Header().Set("Content-Type","application/json; charset=utf-8");_ = json.NewEncoder(w).Encode(v)}
 func guiError(w http.ResponseWriter,status int,e error){w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(map[string]string{"error":e.Error()})}
 func (a *guiApp) handler(prefix,origin string)http.Handler{
@@ -133,6 +179,17 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
  mux.HandleFunc(prefix+"stop",func(w http.ResponseWriter,r *http.Request){
   if r.Method!="POST"{http.Error(w,"method",405);return};a.stop();guiJSON(w,map[string]bool{"ok":true})
  })
+ mux.HandleFunc(prefix+"inspect",func(w http.ResponseWriter,r *http.Request){
+  if r.Method!="POST"{http.Error(w,"method",405);return}
+  if a.snapshot().Running{guiError(w,409,fmt.Errorf("Zatrzymaj sesję przed analizą"));return}
+  r.Body=http.MaxBytesReader(w,r.Body,35*1024*1024)
+  if e:=r.ParseMultipartForm(1<<20);e!=nil{guiError(w,400,e);return}
+  if r.MultipartForm!=nil{defer r.MultipartForm.RemoveAll()}
+  path,ext,e:=saveGUIUpload(r);if e!=nil{guiError(w,400,e);return}
+  defer os.Remove(path)
+  result,e:=inspectGUIUpload(path,ext);if e!=nil{guiError(w,400,e);return}
+  guiJSON(w,result)
+ })
  mux.HandleFunc(prefix+"start",func(w http.ResponseWriter,r *http.Request){
   if r.Method!="POST"{http.Error(w,"method",405);return}
   if a.snapshot().Running{guiError(w,409,fmt.Errorf("Sesja już działa"));return}
@@ -149,18 +206,21 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
   var name string
   if mode=="3"{
    if r.FormValue("consent")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź konfigurację bootloadera RAM-only"));return}
-   data,name,e=readPayload(filepath.Join("RAM-ONLY",ramName),"3")
+   path,ext,err:=saveGUIUpload(r)
+   if err==http.ErrMissingFile{
+    data,name,e=readPayload(filepath.Join("RAM-ONLY",ramName),"3")
+   }else if err!=nil{guiError(w,400,err);return
+   }else{
+    defer os.Remove(path)
+    if ext!=".elf"{guiError(w,400,fmt.Errorf("W trybie RAM-only wybierz plik ELF"));return}
+    data,name,e=readPayload(path,"3")
+   }
   } else if mode=="2"{
    if r.FormValue("consent")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź możliwość przywrócenia fabrycznego systemu i utraty ustawień"));return}
-   src,h,err:=r.FormFile("firmware");if err!=nil{guiError(w,400,fmt.Errorf("Wybierz fabryczny BIN lub ZIP"));return}
-   defer src.Close()
-   ext:=strings.ToLower(filepath.Ext(h.Filename))
-   if ext!=".bin"&&ext!=".zip"{guiError(w,400,fmt.Errorf("Wymagany BIN lub ZIP"));return}
-   tmp,err:=os.CreateTemp("","p5-lan-upload-*"+ext);if err!=nil{guiError(w,500,err);return}
-   defer os.Remove(tmp.Name())
-   n,err:=io.Copy(tmp,io.LimitReader(src,33*1024*1024+1));ce:=tmp.Close()
-   if err!=nil||ce!=nil||n>33*1024*1024{guiError(w,400,fmt.Errorf("Nieprawidłowy upload"));return}
-   data,name,e=readPayload(tmp.Name(),"2")
+   path,ext,err:=saveGUIUpload(r);if err!=nil{guiError(w,400,err);return}
+   defer os.Remove(path)
+   if ext!=".bin"&&ext!=".zip"{guiError(w,400,fmt.Errorf("Wymagany oryginalny BIN lub ZIP"));return}
+   data,name,e=readPayload(path,"2")
   }
   if e!=nil{guiError(w,400,e);return}
   if e=a.begin(idx,mode,name,peer,data);e!=nil{guiError(w,409,e);return}
@@ -186,7 +246,7 @@ func runGUI()error{
  a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet."}}
  srv:=&http.Server{Handler:a.handler(prefix,origin),ReadHeaderTimeout:5*time.Second,ReadTimeout:2*time.Minute,WriteTimeout:2*time.Minute,MaxHeaderBytes:32768}
  url:=origin+prefix
- fmt.Println("Cudy P5 LAN Loader 1.4 — panel lokalny:",url)
+ fmt.Println("Cudy P5 LAN Loader 1.5 — panel lokalny:",url)
  fmt.Println("Zamknij program przez Ctrl+C po zatrzymaniu TFTP.")
  if runtime.GOOS=="windows"{_ = exec.Command("rundll32","url.dll,FileProtocolHandler",url).Start()}else{_ = exec.Command("xdg-open",url).Start()}
  go func(){<-ctx.Done();a.stop();shutdown,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();_ = srv.Shutdown(shutdown)}()
