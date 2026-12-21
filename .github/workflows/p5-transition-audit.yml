@@ -1,0 +1,46 @@
+name: P5 transition image format audit
+on:
+  push:
+    branches: [p5-transition-audit]
+    paths: ['tools/p5-transition-audit.py', '.github/workflows/p5-transition-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned official GPL and stock image
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install 'gdown==5.2.0'
+          gdown --fuzzy 'https://drive.google.com/file/d/1QRAziCfUOxmNGupRGNYg8UMMnsWYX2GQ/view' -O sdk.tar.gz
+          echo '300fd470f2537788b4327c50bd3938891d886fa1c615cf586c4b18efe97d35ee  sdk.tar.gz' | sha256sum -c
+          curl --fail --location --retry 3 'https://www.cudy.com/cdn/shop/files/P5-R21-2.4.27-20260303-183038-sysupgrade.zip?v=8393908796286737834' -o stock.zip
+          echo '785b2d6029e386fc67c8d523edd361003199be0d4beac76bce3abee63dbd5b6e  stock.zip' | sha256sum -c
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50680672387
+          name: Cudy-P5-LuCI-Recovery-OpenWrt-dual-slot-EXPERIMENTAL
+          path: inputs
+      - name: Inspect formats and public build recipes without executing vendor source
+        run: |
+          set -euo pipefail
+          mapfile -t images < <(find inputs -type f -name 'openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin')
+          test "${#images[@]}" = 1
+          mkdir -p report
+          python3 -m py_compile tools/p5-transition-audit.py
+          python3 tools/p5-transition-audit.py sdk.tar.gz stock.zip "${images[0]}" report/transition-format.json
+          sha256sum report/transition-format.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P5-transition-format-audit
+          path: report/
+          if-no-files-found: error
