@@ -1,0 +1,151 @@
+if ARCH_IPQ5332
+
+config BOARD_DISPLAY_NAME
+	string "Name to display in U-Boot boot message"
+	depends on OF_CONTROL
+	help
+		Define the product name to display in U-Boot startup message.
+		This will appear in the 'Model:' line of the boot output.
+
+config DISPLAY_BOARDINFO
+	bool "Display board info"
+	default y
+
+config SYS_CPU
+       default "ipq5332"
+
+config SYS_BOARD
+       default "ipq5332"
+
+config SYS_VENDOR
+       default "qca/arm"
+
+config SYS_CONFIG_NAME
+       default "ipq5332"
+
+config NAND_FLASH
+	bool "Enable NAND Framework"
+
+config REDUCE_FOOTPRINT
+	bool "Remove/reconfigure code to reduce footprint"
+
+config QPIC_SERIAL
+	bool "Enable QPIC serial NAND"
+
+config UBI_WRITE
+	bool "Enable ubi utilities"
+
+config MMC_FLASH
+	bool "Enable MMC flash support"
+
+config IPQ_TZT
+	bool "Enable TZ test command"
+
+config PCI_IPQ
+	bool "Enable pci support"
+
+config USB_XHCI_IPQ
+	bool "Enable usb support"
+
+config IPQ_I2C
+	bool "Enable i2c support"
+
+config IPQ_TINY
+	bool "Enable Tiny support"
+
+config IPQ_TINY_SPI_NOR
+	bool "This config helps to update spi-nor"
+
+config ART_COMPRESSED
+	bool "Enable uncompress support"
+
+config QCA8033_PHY
+	bool "Enable QCA8033 PHY support"
+
+config QCA8081_PHY
+	bool "Enable QCA8081 PHY support"
+
+config RTL8221_PHY
+	bool "Enable RTL8221 PHY support"
+
+config YT8821_PHY
+	bool "Enable YT8821 PHY support"
+
+config YT9215_SWITCH
+	bool "Enable YT9215 Switch support"
+
+config RTL8372N_SWITCH
+	bool "Enable RTL8372N Switch support"
+
+config RTL8372N_DEBUG
+	bool "Enable RTL8372N debug prints"
+	depends on RTL8372N_SWITCH
+	default n
+
+config DPR_EXECUTE
+	bool "Enable DPR support"
+
+config BOARD_TYPES
+	bool "Support board_type member in global data"
+	default y
+
+config LIST_OF_CONFIG_NAMES_SUPPORT
+	bool "List of config names support"
+
+config IPQ_TINY2
+	select IPQ_TINY
+	bool "Enable tiny2 profile"
+
+config LIST_FUSE
+	bool "Enable fuse list command"
+	default y
+
+config 256MB_RAM
+	bool "Board has only 256MB RAM"
+	default y
+	help
+		Select this if your board has only 256MB RAM installed
+
+config IPQ5332_H3C_NE36PRO
+	bool "For IPQ5332_H3C_NE36PRO support"
+	default n
+	help
+		Enable support for IPQ5332_H3C_NE36PRO support
+
+config IPQ5332_XIAOMI_BE306
+	bool "For IPQ5332_XIAOMI_BE306 support"
+	default n
+	help
+		Enable support for IPQ5332_XIAOMI_BE306 support
+
+config IPQ5332_JDCLOUD_BE6500
+	bool "For IPQ5332_JDCLOUD_BE6500 support"
+	default n
+	help
+		Enable support for IPQ5332_JDCLOUD_BE6500 support
+
+config IPQ5332_XIAOMI_BE6500
+	bool "For IPQ5332_XIAOMI_BE6500 support"
+	default n
+	help
+		Enable support for IPQ5332_XIAOMI_BE6500 support
+
+config IPQ5332_XIAOMI_BE3600_PRO_WIRED_5PORTS
+	bool "For IPQ5332_XIAOMI_BE3600_PRO_WIRED_5PORTS support"
+	default n
+	help
+		Enable support for IPQ5332_XIAOMI_BE3600_PRO_WIRED_5PORTS (RTL8372N + RTL8221) support
+
+config IPQ5332_XIAOMI_BE3600_PRO_WIRED_8PORTS
+	bool "For IPQ5332_XIAOMI_BE3600_PRO_WIRED_8PORTS support"
+	default n
+	help
+		Enable support for IPQ5332_XIAOMI_BE3600_PRO_WIRED_8PORTS (Dual RTL8372N) support
+
+config IPQ5332_XIAOMI_BE3600_PRO_MD16
+	bool "For IPQ5332_XIAOMI_BE3600_PRO_MD16 support"
+	select YT9215_SWITCH
+	default n
+	help
+		Enable support for IPQ5332_XIAOMI_BE3600_PRO_MD16 (YT9215s + YT8821c) support
+endif

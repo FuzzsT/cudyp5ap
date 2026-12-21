@@ -1,0 +1,123 @@
+/*
+ * (C) Copyright 2000
+ * Wolfgang Denk, DENX Software Engineering, wd@denx.de.
+ *
+ * SPDX-License-Identifier:	GPL-2.0+
+ */
+
+/* #define	DEBUG	*/
+
+#include <common.h>
+#ifdef CONFIG_IPQ5018_CUDY_P5
+#include <p5_recovery.h>
+#endif
+#include <autoboot.h>
+#include <cli.h>
+#include <console.h>
+#include <version.h>
+
+#ifdef CONFIG_LWIP_HTTPD
+#include <asm/arch-qca-common/gpio.h>
+#include <ipq_api.h>
+#endif
+DECLARE_GLOBAL_DATA_PTR;
+
+/*
+ * Board-specific Platform code can reimplement show_boot_progress () if needed
+ */
+__weak void show_boot_progress(int val) {}
+
+#ifndef CONFIG_REDUCE_FOOTPRINT
+static void modem_init(void)
+{
+#ifdef CONFIG_MODEM_SUPPORT
+	debug("DEBUG: main_loop:   gd->do_mdm_init=%lu\n", gd->do_mdm_init);
+	if (gd->do_mdm_init) {
+		char *str = getenv("mdm_cmd");
+
+		setenv("preboot", str);  /* set or delete definition */
+		mdm_init(); /* wait for modem connection */
+	}
+#endif  /* CONFIG_MODEM_SUPPORT */
+}
+
+static void run_preboot_environment_command(void)
+{
+#ifdef CONFIG_PREBOOT
+	char *p;
+
+	p = getenv("preboot");
+	if (p != NULL) {
+# ifdef CONFIG_AUTOBOOT_KEYED
+		int prev = disable_ctrlc(1);	/* disable Control C checking */
+# endif
+
+		run_command_list(p, -1, 0);
+
+# ifdef CONFIG_AUTOBOOT_KEYED
+		disable_ctrlc(prev);	/* restore Control C checking */
+# endif
+	}
+#endif /* CONFIG_PREBOOT */
+}
+#endif
+
+/* We come here after U-Boot is initialised and ready to process commands */
+void main_loop(void)
+{
+	const char *s = NULL;
+
+	bootstage_mark_name(BOOTSTAGE_ID_MAIN_LOOP, "main_loop");
+
+#ifndef CONFIG_SYS_GENERIC_BOARD
+	puts("Warning: Your board does not use generic board. Please read\n");
+	puts("doc/README.generic-board and take action. Boards not\n");
+	puts("upgraded by the late 2014 may break or be removed.\n");
+#endif
+
+#ifndef CONFIG_REDUCE_FOOTPRINT
+	modem_init();
+#ifdef CONFIG_VERSION_VARIABLE
+	setenv("ver", version_string);  /* set version variable */
+#endif /* CONFIG_VERSION_VARIABLE */
+#endif
+
+	cli_init();
+#ifdef CONFIG_IPQ5018_CUDY_P5_RAMTEST
+	puts("P5 RAM recovery: no autoboot; explicit installation, conversion, restore and saveenv are enabled\n");
+	puts("Single-rootfs target: layout unchanged during RAM test\n");
+	p5_network_start();
+	cli_loop();
+	return;
+#endif
+
+#ifndef CONFIG_REDUCE_FOOTPRINT
+	run_preboot_environment_command();
+#endif
+
+#if defined(CONFIG_UPDATE_TFTP)
+	update_tftp(0UL, NULL, NULL);
+#endif /* CONFIG_UPDATE_TFTP */
+
+#if defined(CONFIG_LWIP_HTTPD) && !defined(CONFIG_IPQ5018_CUDY_P5)
+	btn_check_press();
+#endif
+#ifdef CONFIG_BOARD_DISPLAY_NAME
+	const char *env_config = getenv("config_name");
+	if (env_config && strlen(env_config) > 0) {
+		printf("##Using 'config_name=%s' from environment variable\n", env_config);
+	}
+#endif
+	s = bootdelay_process();
+#ifndef CONFIG_REDUCE_FOOTPRINT
+	if (cli_process_fdt(&s))
+		cli_secure_boot_cmd(s);
+#endif
+
+#ifdef CONFIG_LWIP_HTTPD
+	if (!webfailsafe_is_running)
+#endif
+	autoboot_command(s);
+
+	cli_loop();
+}
