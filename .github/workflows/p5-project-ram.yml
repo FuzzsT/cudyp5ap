@@ -80,7 +80,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir ../assets
-          git archive --format=tar.gz -o ../assets/ubootP5webui-source.tar.gz HEAD:p5-uboot
+          archive="$GITHUB_WORKSPACE/assets/ubootP5webui-source.tar.gz"
+          git -C .. archive --format=tar.gz -o "$archive" HEAD:p5-uboot
+          mkdir "$RUNNER_TEMP/p5-source-check"
+          tar xzf "$archive" -C "$RUNNER_TEMP/p5-source-check"
+          test -x "$RUNNER_TEMP/p5-source-check/tools/p5/build-ramtest.sh"
+          diff -qr --no-dereference . "$RUNNER_TEMP/p5-source-check"
+          du -h "$archive"
           ./tools/p5/build-ramtest.sh "$P5_CROSS"
           out="$GITHUB_WORKSPACE/assets"
           cd out-p5-ramtest/ram-only
