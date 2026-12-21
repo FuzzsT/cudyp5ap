@@ -15,7 +15,7 @@ progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre
 .note{font-size:13px;color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere}.warning{color:var(--danger)}.bar{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;white-space:nowrap} [hidden]{display:none!important}
 @media(max-width:730px){.grid{grid-template-columns:1fr}main{padding:16px}header{align-items:flex-start}h1{font-size:22px}}
 </style></head>
-<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v2.2</small></div><div class="bar">192.168.1.88:69</div></header><p class="note">Panel fabryczny Cudy: <strong>192.168.10.1</strong> (normalny tryb pracy). TFTP: 192.168.1.88 → P5 192.168.1.119. Nie zamieniaj tych adresów. Analiza pliku bez transferu: SPRAWDZ-BIN.cmd.</p>
+<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v2.3</small></div><div class="bar">192.168.1.88:69</div></header><p class="note">Panel fabryczny Cudy: <strong>192.168.10.1</strong> (normalny tryb pracy). TFTP: 192.168.1.88 → P5 192.168.1.119. Nie zamieniaj tych adresów. Analiza pliku bez transferu: SPRAWDZ-BIN.cmd.</p>
 <div class="grid"><section class="panel"><h2>Połączenie i plik</h2>
 <form id="config">
 <label for="mode">Tryb</label><select name="mode" id="mode" required>
@@ -25,11 +25,20 @@ progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre
 <option value="3">RAM-only ELF — wybierz plik lub użyj z paczki</option>
 <option value="6">Własny recovery.bin — ręczny transfer BIN</option>
 <option value="8">AUTO RRQ — oryginalny stock + RAM-only ELF</option>
+<option value="9">OpenWrt P5 — sprawdź panel / przygotuj instalację LuCI</option>
 <option value="7">Sprawdź panel WWW — bez TFTP</option></select>
 <label for="iface">Karta Ethernet</label><select name="interface" id="iface" required><option value="">Wybierz kartę Ethernet</option></select>
 <label for="peer">Adres routera (puste = automatyczne RRQ)</label><input id="peer" name="peer" placeholder="np. 192.168.1.119" autocomplete="off">
 <p class="note">W ostatnim logu P5: 192.168.1.119. Automatyczny tryb działa wyłącznie na izolowanym LAN.</p>
-<div id="image"><label for="firmware">Wybierz BIN / ZIP / ELF / ITB / UBI</label><input name="firmware" id="firmware" type="file" accept=".bin,.zip,.elf,.itb,.ubi,.mbn,.fip"><div class="row"><button id="inspect" type="button" disabled>Rozpoznaj ponownie</button><button id="clearImage" type="button" disabled>Wyczyść plik</button></div><div class="row"><button id="exportStock" type="button" disabled>Eksportuj stock recovery.bin (Tftpd64)</button></div><p id="imageResult" class="note" role="status"></p></div>
+<div id="image"><label for="firmware">Wybierz BIN / ZIP / ELF / ITB / UBI</label><input name="firmware" id="firmware" type="file" accept=".bin,.zip,.elf,.itb,.ubi,.mbn,.fip"><div class="row"><button id="inspect" type="button" disabled>Rozpoznaj ponownie</button><button id="clearImage" type="button" disabled>Wyczyść plik</button></div><div class="row"><button id="exportStock" type="button" disabled>Eksportuj stock recovery.bin (Tftpd64)</button></div><p id="imageResult" class="note" role="status"></p>
+<div id="shaPanel" hidden>
+<label for="actualSHA">Automatyczny SHA-256 obrazu (BIN wewnątrz ZIP, jeśli dotyczy)</label>
+<input id="actualSHA" readonly aria-label="Obliczony SHA-256"><div class="row"><button id="copySHA" type="button">Kopiuj SHA-256</button></div>
+<label for="expectedSHA">SHA-256 z niezależnego źródła (opcjonalny; wymagany dla nowego FIT R21)</label>
+<input id="expectedSHA" name="expectedSHA" placeholder="Wklej SHA-256 lub wiersz SHA256SUMS" autocomplete="off">
+<p id="shaStatus" role="status" class="note"></p>
+</div></div>
+<p id="openwrtGuide" class="note warning" hidden>OpenWrt P5: START sprawdza panel bez wysyłania firmware. Po uruchomieniu zgodnego OpenWrt użyj LuCI → System → Backup / Flash Firmware lub SEND-OPENWRT.cmd (przypięty sysupgrade RC3: SSH/SCP do /tmp i sysupgrade -T, bez zapisu NAND). Fabryczny RESET/TFTP nie przyjmuje tego sysupgrade jako recovery.bin.</p>
 <div id="autoFiles" hidden>
 <label for="elfFirmware">Drugi plik: RAM-only ELF RC3 (opcjonalny, domyślnie z paczki)</label>
 <input id="elfFirmware" name="elfFirmware" type="file" accept=".elf">
@@ -54,47 +63,60 @@ progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre
 </section></div></main>
 <script>
 const $=id=>document.getElementById(id);
-let busy=false,pending=false,holdStarted=0,inspectionMode="",manualCandidate=false;
+let busy=false,pending=false,holdStarted=0,inspectionMode="",manualCandidate=false,profile="";
 // BEGIN ARM POLICY
 function canArm(mode,hasFile,recognizedMode,manualCandidate=false){
  if(mode==="1"||mode==="7")return true;
  if(mode==="2"||mode==="8")return hasFile&&recognizedMode==="2";
  if(mode==="3")return !hasFile||recognizedMode==="3";
  if(mode==="6")return hasFile&&manualCandidate;
+ if(mode==="9")return hasFile&&recognizedMode==="9";
  return false;
 }
 // END ARM POLICY
+function shaAllowed(mode){
+ if(mode==="1"||mode==="7")return true;
+ const actual=$("actualSHA").value.trim().toLowerCase(),text=$("expectedSHA").value.trim();
+ const expected=text.split(/\s+/)[0].toLowerCase();
+ if(!expected)return !(mode==="6"&&profile==="r21-candidate");
+ return /^[a-f0-9]{64}$/.test(expected)&&expected===actual;
+}
 function refreshControls(){
  const mode=$("mode").value,hasFile=$("firmware").files.length>0,locked=busy||pending;
- $("start").disabled=locked||!canArm(mode,hasFile,inspectionMode,manualCandidate);
+ $("start").disabled=locked||!canArm(mode,hasFile,inspectionMode,manualCandidate)||!shaAllowed(mode);
  $("stop").disabled=!busy;
  $("inspect").disabled=locked||!hasFile;
  $("exportStock").disabled=locked||!hasFile||inspectionMode!=="2";
+ $("expectedSHA").disabled=locked||!hasFile||mode==="1"||mode==="7";
+ $("copySHA").disabled=!$("actualSHA").value;
+ $("shaStatus").textContent=!$("actualSHA").value?"":!$("expectedSHA").value.trim()?(profile==="r21-candidate"?"Wymagany SHA-256 od dostawcy.":"Obliczono SHA-256; to nie potwierdza podpisu."):shaAllowed(mode)?"SHA-256 ZGODNY":"SHA-256 NIEZGODNY / nieprawidłowy — START zablokowany.";
  $("elfFirmware").disabled=locked||mode!=="8";
  $("clearImage").disabled=locked||!hasFile;
  $("mode").disabled=locked;
  $("firmware").disabled=locked||mode==="7";
- $("iface").disabled=locked;$("peer").disabled=locked||mode==="7";
+ $("iface").disabled=locked;$("peer").disabled=locked||mode==="7"||mode==="9";
  $("panelAfter").disabled=locked||!(mode==="2"||mode==="3"||mode==="6"||mode==="8");
- $("armHint").textContent=mode==="7"?"Test tylko odczytowy: 192.168.10.1, 192.168.1.1, 192.168.1.119. Nie uruchamia serwera TFTP.":mode==="8"?"AUTO: tylko zweryfikowany stock i ELF, dokładne nazwy RRQ. Wybierz oba lub użyj ELF z paczki.":mode==="1"?"TEST LAN: po RRQ zakończy pracę. Nie wyśle żadnego pliku.":mode==="2"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"TRANSFER: recovery.bin (oryginalny R21 2.4.27). Po GOTOWE uruchom P5 z RESET.":"TRANSFER zablokowany: wybierz i rozpoznaj zgodny fabryczny BIN/ZIP.") :mode==="3"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"TRANSFER: tylko oryginalna nazwa zweryfikowanego ELF.":"TRANSFER zablokowany: wybrany plik nie jest zweryfikowanym ELF." ):mode==="6"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"Gotowy do ręcznego TFTP jako recovery.bin — podpis niepotwierdzony. Klient P5: domyślnie 192.168.1.119.":"Wybierz BIN przeznaczony do recovery P5; plik musi przejść kontrolę formatu.") :hasFile?(manualCandidate?"Możesz ręcznie wybrać Własny recovery.bin, jeśli to właściwy obraz dla tego P5.":"Nie wybrano obsługiwanego trybu transferu. Test nie uruchomi się automatycznie.") :"Wybierz obraz; program rozpozna go automatycznie. Możesz również ręcznie wybrać Test LAN.";
+ $("armHint").textContent=mode==="9"?"START: test panelu WWW dla wybranego obrazu OpenWrt P5. Do rzeczywistego transferu przy działającym OpenWrt użyj LuCI albo SEND-OPENWRT.cmd.":mode==="7"?"Test tylko odczytowy: 192.168.10.1, 192.168.1.1, 192.168.1.119. Nie uruchamia serwera TFTP.":mode==="8"?"AUTO: tylko zweryfikowany stock i ELF, dokładne nazwy RRQ. Wybierz oba lub użyj ELF z paczki.":mode==="1"?"TEST LAN: po RRQ zakończy pracę. Nie wyśle żadnego pliku.":mode==="2"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"TRANSFER: recovery.bin (oryginalny R21 2.4.27). Po GOTOWE uruchom P5 z RESET.":"TRANSFER zablokowany: wybierz i rozpoznaj zgodny fabryczny BIN/ZIP.") :mode==="3"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"TRANSFER: tylko oryginalna nazwa zweryfikowanego ELF.":"TRANSFER zablokowany: wybrany plik nie jest zweryfikowanym ELF." ):mode==="6"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"Gotowy do ręcznego TFTP jako recovery.bin — podpis niepotwierdzony. Klient P5: domyślnie 192.168.1.119.":"Wybierz BIN przeznaczony do recovery P5; plik musi przejść kontrolę formatu.") :hasFile?(manualCandidate?"Możesz ręcznie wybrać Własny recovery.bin, jeśli to właściwy obraz dla tego P5.":"Nie wybrano obsługiwanego trybu transferu. Test nie uruchomi się automatycznie.") :"Wybierz obraz; program rozpozna go automatycznie. Możesz również ręcznie wybrać Test LAN.";
 }
 function adjust(){
- const mode=$("mode").value;
+ let mode=$("mode").value;
+ if(mode==="6"&&inspectionMode==="9"){$("mode").value="9";mode="9";$("problem").textContent="To sysupgrade/obraz OpenWrt P5, nie fabryczne recovery. Automatycznie wybrano prawidłową ścieżkę OpenWrt."}
+ $("openwrtGuide").hidden=mode!=="9";
  $("image").hidden=mode==="7";$("panelAfterRow").hidden=!(mode==="2"||mode==="3"||mode==="6"||mode==="8");
  $("autoFiles").hidden=mode!=="8";$("elf").hidden=mode!=="3";$("manualWarning").hidden=mode!=="6";$("confirm").hidden=mode!=="2"&&mode!=="3"&&mode!=="6"&&mode!=="8";
- $("firmware").required=mode==="2"||mode==="6"||mode==="8";$("consent").required=mode==="2"||mode==="3"||mode==="6"||mode==="8";
- $("start").textContent=mode==="7"?"SPRAWDŹ PANEL WWW":mode==="1"?"TEST LAN — 0 B":mode==="2"?"TRANSFER recovery.bin":mode==="3"?"UZBRÓJ / CZEKAJ NA ELF":mode==="6"?"UZBRÓJ / CZEKAJ NA recovery.bin":mode==="8"?"UZBRÓJ AUTO / CZEKAJ NA RRQ":"Wybierz tryb";
+ $("firmware").required=mode==="2"||mode==="6"||mode==="8"||mode==="9";$("consent").required=mode==="2"||mode==="3"||mode==="6"||mode==="8";
+ $("start").textContent=mode==="9"?"START — SPRAWDŹ PANEL OPENWRT":mode==="7"?"SPRAWDŹ PANEL WWW":mode==="1"?"TEST LAN — 0 B":mode==="2"?"TRANSFER recovery.bin":mode==="3"?"UZBRÓJ / CZEKAJ NA ELF":mode==="6"?"UZBRÓJ / CZEKAJ NA recovery.bin":mode==="8"?"UZBRÓJ AUTO / CZEKAJ NA RRQ":"Wybierz tryb";
  $("confirmText").textContent=mode==="8"?"Potwierdzam oba tryby: RRQ recovery.bin może przywrócić Cudy i usunąć ustawienia; ELF pozostaje RAM-only.":mode==="2"?"Przywrócenie stock może usunąć ustawienia P5.":mode==="6"?"Potwierdzam, że to obraz recovery przeznaczony dla mojego P5; znam ryzyko zapisu i brak potwierdzonego podpisu.":"Rozumiem, że ELF wymaga żądania oryginalnej nazwy i nie zostanie wysłany jako recovery.bin.";
  $("consent").checked=false;
  refreshControls();
 }
 $("mode").addEventListener("change",adjust);adjust();
 $("firmware").addEventListener("change",()=>{
- inspectionMode="";manualCandidate=false;$("inspectedSHA").value="";$("imageResult").textContent="";
+ inspectionMode="";manualCandidate=false;profile="";$("actualSHA").value="";$("expectedSHA").value="";$("shaPanel").hidden=true;$("inspectedSHA").value="";$("imageResult").textContent="";
  if($("firmware").files.length)inspectSelected();else{$("mode").value="";adjust()}
 });
 $("clearImage").addEventListener("click",()=>{
- $("firmware").value="";inspectionMode="";manualCandidate=false;$("inspectedSHA").value="";$("imageResult").textContent="";$("mode").value="";adjust();
+ $("firmware").value="";inspectionMode="";manualCandidate=false;profile="";$("actualSHA").value="";$("expectedSHA").value="";$("shaPanel").hidden=true;$("inspectedSHA").value="";$("imageResult").textContent="";$("mode").value="";adjust();
 });
 async function request(path,options){
  const r=await fetch(path,options);const v=await r.json();if(!r.ok)throw Error(v.error||r.status);return v;
@@ -162,19 +184,30 @@ async function status(){
 async function inspectSelected(){
  if(busy||pending||!$("firmware").files.length)return;
  const chosen=$("firmware").files[0],requested=$("mode").value;
- inspectionMode="";manualCandidate=false;$("inspectedSHA").value="";$("mode").value="";adjust();
+ inspectionMode="";manualCandidate=false;profile="";$("actualSHA").value="";$("shaPanel").hidden=true;$("inspectedSHA").value="";$("mode").value="";adjust();
  pending=true;refreshControls();$("problem").textContent="";$("imageResult").textContent="Analiza lokalna...";
  try{
   const form=new FormData();form.append("firmware",chosen);
   const v=await request("inspect",{method:"POST",body:form}),i=v.Info;
-  $("imageResult").textContent=i.Format+" · "+i.Size.toLocaleString("pl-PL")+" B · SHA-256: "+i.SHA256+" · "+i.Known+" — "+v.Hint;
-  inspectionMode=v.SuggestedMode==="2"||v.SuggestedMode==="3"?v.SuggestedMode:"";
-  manualCandidate=v.ManualCandidate===true;$("inspectedSHA").value=i.SHA256;
+  const p=i.Payload||i;
+  $("imageResult").textContent=i.Format+" · "+i.Size.toLocaleString("pl-PL")+" B · SHA-256 pliku: "+i.SHA256+
+   (i.Payload?" · ZIP → "+i.InnerName+" · "+p.Size.toLocaleString("pl-PL")+" B":"")+
+   " · CRC32 "+p.CRC32+" · "+p.Known+(p.Board?" · "+p.Board+" / "+(p.Target||"target nieznany"):"")+
+   (p.Devices&&p.Devices.length?" · "+p.Devices.join(", "):"")+(i.ArchiveNote?" · "+i.ArchiveNote:"")+" — "+v.Hint;
+  inspectionMode=["2","3","6","9"].includes(v.SuggestedMode)?v.SuggestedMode:"";
+  manualCandidate=v.ManualCandidate===true;profile=p.Route;
+  $("actualSHA").value=p.SHA256;$("inspectedSHA").value=p.SHA256;$("shaPanel").hidden=false;
   $("mode").value=requested==="8"&&inspectionMode==="2"?"8":inspectionMode||(requested==="6"&&manualCandidate?"6":"");adjust();
  }catch(e){$("imageResult").textContent="";$("problem").textContent=e.message;inspectionMode="";manualCandidate=false;$("inspectedSHA").value="";$("mode").value="";adjust()}
  finally{pending=false;refreshControls()}
 }
 $("inspect").addEventListener("click",inspectSelected);
+$("expectedSHA").addEventListener("input",refreshControls);
+$("copySHA").addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText($("actualSHA").value);$("shaStatus").textContent="Skopiowano SHA-256."}
+ catch(e){$("actualSHA").focus();$("actualSHA").select();$("shaStatus").textContent="Skopiuj zaznaczoną sumę Ctrl+C."}
+});
+
 $("exportStock").addEventListener("click",async()=>{
  if(busy||pending||inspectionMode!=="2"||!$("firmware").files.length)return;
  pending=true;refreshControls();$("problem").textContent="";
@@ -193,7 +226,7 @@ $("exportStock").addEventListener("click",async()=>{
 $("config").addEventListener("submit",async e=>{
  e.preventDefault();
  const mode=$("mode").value;
- if(busy||pending||!canArm(mode,$("firmware").files.length>0,inspectionMode,manualCandidate))return;
+ if(busy||pending||!canArm(mode,$("firmware").files.length>0,inspectionMode,manualCandidate)||!shaAllowed(mode))return;
  const form=new FormData($("config"));if(mode==="1"||mode==="7")form.delete("firmware");
  holdStarted=0;pending=true;$("problem").textContent="";refreshControls();
  try{await request("start",{method:"POST",body:form});await status()}catch(e){$("problem").textContent=e.message}finally{pending=false;refreshControls()}

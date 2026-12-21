@@ -22,6 +22,9 @@ jobs:
         working-directory: lanloader
         shell: pwsh
         run: |
+          $tokens = $null; $parseErrors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'SEND-OPENWRT.ps1'),[ref]$tokens,[ref]$parseErrors)
+          if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
           $env:P5_TEST_IP_HELPER = '1'
           foreach ($arch in 'amd64','386') {
             $env:GOARCH = $arch
@@ -56,11 +59,12 @@ jobs:
           node gui-policy-test.cjs
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../dist/P5-LAN-LOADER-x64.exe .
           CGO_ENABLED=0 GOOS=windows GOARCH=386 go build -trimpath -ldflags '-s -w' -o ../dist/P5-LAN-LOADER-x86.exe .
-          cp START.cmd START-CLI.cmd ANALIZUJ-LOGI.cmd KOPIUJ-RAPORT.cmd SPRAWDZ-BIN.cmd README-PL.txt ../dist/
+          cp START.cmd START-CLI.cmd ANALIZUJ-LOGI.cmd KOPIUJ-RAPORT.cmd SPRAWDZ-BIN.cmd SEND-OPENWRT.cmd SEND-OPENWRT.ps1 README-PL.txt ../dist/
+          cp ../docs/P5-TRANSITION-EVIDENCE.md ../dist/
           (cd ../dist && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: Cudy-P5-LAN-Loader-v2.2-Windows
+          name: Cudy-P5-LAN-Loader-v2.3-Windows
           path: dist/
           if-no-files-found: error
 

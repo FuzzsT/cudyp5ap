@@ -102,7 +102,12 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte,autoPa
    stats:=runPanelCheck(ctx,index,report)
    a.setPhase("panel-done");a.event(panelSummary(stats,ctx.Err()!=nil),-1,logger)
   }
-  if mode=="7"{cancelTransfer();a.note("WYBRANO TEST PANELU — bez TFTP, bez firmware.",logger);checkPanels();return}
+  if mode=="7"||mode=="9"{
+   cancelTransfer()
+   if mode=="9"{a.note("OpenWrt — "+name+" | START uruchamia tylko test panelu; nie wysyłam firmware. Sysupgrade RC3: użyj SEND-OPENWRT.cmd po uruchomieniu zgodnego OpenWrt.",logger)
+   }else{a.note("WYBRANO TEST PANELU — bez TFTP, bez firmware.",logger)}
+   checkPanels();return
+  }
   if mode=="1"{a.note("WYBRANO TEST LAN — 0 B, bez transferu.",logger)
   }else if mode=="8"{
    a.note(fmt.Sprintf("AUTO RRQ: %s (%d B) lub %s (%d B). Pierwsze zgodne RRQ, tylko jeden transfer.",stockName,len(auto[stockName]),ramName,len(auto[ramName])),logger)
@@ -190,35 +195,41 @@ func inspectGUIUpload(path,ext string)(guiInspection,error){
  var out guiInspection
  info,e:=inspectImage(path);if e!=nil{return out,e}
  out.Info=info
- if foreignM3000(info.SHA256)||strings.Contains(info.Format,"preloader")||strings.Contains(info.Format,"Firmware FIP"){
-  out.Hint="BLOKADA: obraz bootloadera lub sprzętu innego niż P5. Nie wysyłać pod nazwą recovery.bin."
+ effective:=effectiveInfo(info)
+ if effective.Route=="foreign"||foreignTransition(effective.SHA256){
+  out.Hint="BLOKADA: identyfikator modelu/platformy lub layout nie odpowiada P5 R21. Nie wysyłać pod nazwą recovery.bin."
   return out,nil
  }
  if ext==".bin"||ext==".zip"{
   if _,name,e:=readPayload(path,"2");e==nil&&name==stockName{
    out.SuggestedMode="2"
-   out.Hint="Rozpoznano oryginalny R21 2.4.27. TFTP udostępni go jako recovery.bin dopiero po potwierdzeniu i Uruchom. To przywraca Cudy, nie instaluje OpenWrt."
+   out.Hint="Rozpoznano oryginalny R21 2.4.27. TFTP udostępni go jako recovery.bin po potwierdzeniu. To przywraca Cudy, nie instaluje OpenWrt."
    return out,nil
   }
  }
  if ext==".elf"{
   if _,name,e:=readPayload(path,"3");e==nil&&name==ramName{
    out.SuggestedMode="3"
-   out.Hint="Rozpoznano RAM-only ELF RC3. TFTP odpowie wyłącznie na oryginalną nazwę ELF; nie pod nazwą recovery.bin i nie uruchomi bootelf."
+   out.Hint="Rozpoznano RAM-only ELF RC3. TFTP odpowie wyłącznie na oryginalną nazwę ELF; sam transfer nie uruchomi bootelf."
    return out,nil
   }
  }
- if strings.HasPrefix(info.Known,"OpenWrt P5 RC3"){
-  out.Hint="To obraz OpenWrt dla odpowiedniego layoutu. Sysupgrade/recovery-LuCI-ONLY.bin wymaga działającego zgodnego OpenWrt; initramfs lub factory UBI wymaga odpowiedniej istniejącej ścieżki recovery. Nie podawaj go do fabrycznego RESET/TFTP jako recovery.bin."
- }else{
-  out.Hint="Brak zweryfikowanego trybu transferu dla tego pliku. Nie uruchomiono testu ani transferu. Sama nazwa recovery.bin, CRC i typ nagłówka nie potwierdzają podpisu."
+ if effective.Route=="openwrt"{
+  out.SuggestedMode="9"
+  out.Hint="Wybrano ścieżkę OpenWrt: przycisk START sprawdzi panel bez TFTP. Sysupgrade RC3 wymaga zgodnego uruchomionego OpenWrt; SEND-OPENWRT.cmd umożliwia przesłanie przypiętego RC3 przez SSH do /tmp i sysupgrade -T. Initramfs/UBI używaj tylko w odpowiednim Web Recovery. Nie zmieniaj nazwy na fabryczne recovery.bin."
+  return out,nil
  }
- if ext==".bin"{
+ if ext==".bin"||ext==".zip"{
   if _,_,e:=readManualRecovery(path);e==nil{
    out.ManualCandidate=true
-   out.Hint="BIN może zostać ręcznie wskazany jako własne recovery.bin. Nie ustalono zgodności z P5 ani podpisu. Tylko dla obrazu przeznaczonego do recovery tego urządzenia."
-  }else{out.Hint+=" Własne recovery: "+e.Error()}
+   if effective.Route=="stock"||effective.Route=="r21-candidate"{out.SuggestedMode="6"}
+   out.Hint="Własne recovery BIN: wybierz tryb 6, sprawdź automatyczny SHA-256 i potwierdź przeznaczenie dla P5. Podpis producenta nie jest potwierdzony."
+   if effective.Route=="r21-candidate"{out.Hint+=" Rozpoznano kontener FIT R21; wymagany niezależny SHA-256 od dostawcy."}
+   return out,nil
+  }else{out.Hint="Własne recovery: "+e.Error()}
  }
+ if out.Hint==""{out.Hint="Brak zweryfikowanego trybu transferu. Sprawdź model, format i ścieżkę instalacji."}
+
  return out,nil
 }
 
@@ -275,15 +286,23 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
   if e:=r.ParseMultipartForm(1<<20);e!=nil{guiError(w,400,e);return}
   if r.MultipartForm!=nil{defer r.MultipartForm.RemoveAll()}
   mode:=r.FormValue("mode")
-  if mode!="1"&&mode!="2"&&mode!="3"&&mode!="6"&&mode!="7"&&mode!="8"{guiError(w,400,fmt.Errorf("Wybierz tryb"));return}
+  if mode!="1"&&mode!="2"&&mode!="3"&&mode!="6"&&mode!="7"&&mode!="8"&&mode!="9"{guiError(w,400,fmt.Errorf("Wybierz tryb"));return}
   if r.FormValue("isolated")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź własny P5 i odizolowany LAN"));return}
   idx,e:=strconv.Atoi(r.FormValue("interface"));if e!=nil||idx<=0{guiError(w,400,fmt.Errorf("Wybierz kartę Ethernet"));return}
   var peer net.IP
-  if s:=strings.TrimSpace(r.FormValue("peer"));s!=""&&mode!="7"{peer,e=peerAddress(s);if e!=nil{guiError(w,400,e);return}}
+  if s:=strings.TrimSpace(r.FormValue("peer"));s!=""&&mode!="7"&&mode!="9"{peer,e=peerAddress(s);if e!=nil{guiError(w,400,e);return}}
   var data []byte
   var name string
   var auto map[string][]byte
-  if mode=="8"{
+  if mode=="9"{
+   path,ext,err:=saveGUIUpload(r);if err!=nil{guiError(w,400,err);return}
+   defer os.Remove(path)
+   inspection,err:=inspectGUIUpload(path,ext);if err!=nil{guiError(w,400,err);return}
+   selected:=effectiveInfo(inspection.Info)
+   if inspection.SuggestedMode!="9"||selected.SHA256!=r.FormValue("inspectedSHA"){guiError(w,400,fmt.Errorf("Nieprawidłowy obraz OpenWrt P5 lub zmiana SHA-256; rozpoznaj ponownie"));return}
+   if err=checkExpectedSHA(r.FormValue("expectedSHA"),selected.SHA256);err!=nil{guiError(w,400,err);return}
+   name=selected.Known+" | SHA-256 "+selected.SHA256
+  }else if mode=="8"{
    if r.FormValue("consent")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź oba tryby: stock może przywrócić ustawienia fabryczne; ELF tylko RAM"));return}
    path,ext,err:=saveGUIUpload(r);if err!=nil{guiError(w,400,err);return}
    defer os.Remove(path)
@@ -317,10 +336,15 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
    if r.FormValue("consent")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź zgodność własnego obrazu z urządzeniem i ryzyko zapisu"));return}
    path,ext,err:=saveGUIUpload(r);if err!=nil{guiError(w,400,err);return}
    defer os.Remove(path)
-   if ext!=".bin"{guiError(w,400,fmt.Errorf("Wybierz BIN przeznaczony do recovery P5"));return}
+   if ext!=".bin"&&ext!=".zip"{guiError(w,400,fmt.Errorf("Wybierz BIN lub ZIP przeznaczony do recovery P5"));return}
    data,name,e=readManualRecovery(path)
    if e==nil&&digest(data)!=r.FormValue("inspectedSHA"){e=fmt.Errorf("Plik nie odpowiada ostatniej analizie SHA-256. Rozpoznaj go ponownie.")}
+   if e==nil&&payloadInfo(data).Route=="r21-candidate"&&strings.TrimSpace(r.FormValue("expectedSHA"))==""{e=fmt.Errorf("Nowy, nieprzypięty FIT R21 wymaga SHA-256 z niezależnego źródła dostawcy.")}
    if peer==nil{peer=net.ParseIP("192.168.1.119")}
+  }
+  if e==nil&&mode!="1"&&mode!="7"&&mode!="9"{
+   actual:=data;if mode=="8"{actual=auto[stockName]}
+   if len(actual)>0{e=checkExpectedSHA(r.FormValue("expectedSHA"),digest(actual))}
   }
   if e!=nil{guiError(w,400,e);return}
   if e=a.begin(idx,mode,name,peer,data,r.FormValue("panelAfter")=="yes",auto);e!=nil{guiError(w,409,e);return}
@@ -346,7 +370,7 @@ func runGUI()error{
  a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet.",Phase:"idle"}}
  srv:=&http.Server{Handler:a.handler(prefix,origin),ReadHeaderTimeout:5*time.Second,ReadTimeout:2*time.Minute,WriteTimeout:2*time.Minute,MaxHeaderBytes:32768}
  url:=origin+prefix
- fmt.Println("Cudy P5 LAN Loader 2.2 — panel lokalny:",url)
+ fmt.Println("Cudy P5 LAN Loader 2.3 — panel lokalny:",url)
  fmt.Println("Zamknij program przez Ctrl+C po zatrzymaniu TFTP.")
  if runtime.GOOS=="windows"{_ = exec.Command("rundll32","url.dll,FileProtocolHandler",url).Start()}else{_ = exec.Command("xdg-open",url).Start()}
  go func(){<-ctx.Done();a.stop();shutdown,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();_ = srv.Shutdown(shutdown)}()

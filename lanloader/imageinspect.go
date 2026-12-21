@@ -3,11 +3,8 @@ package main
 import (
  "bufio"
  "bytes"
- "crypto/sha256"
  "encoding/binary"
- "encoding/hex"
  "fmt"
- "hash/crc32"
  "io"
  "os"
  "path/filepath"
@@ -20,6 +17,9 @@ type imageInfo struct {
  Size int64
  SHA256,CRC32,Format,Known string
  FDTBytes int64
+ Board,Target,Version,Route,InnerName,ArchiveNote string
+ Devices []string
+ Payload *imageInfo
 }
 
 func identifyImageHeader(b []byte,size int64)(string,int64){
@@ -63,19 +63,10 @@ func inspectImage(path string)(imageInfo,error){
  f,e:=os.Open(path);if e!=nil{return result,e};defer f.Close()
  info,e:=f.Stat();if e!=nil{return result,e}
  if !info.Mode().IsRegular()||info.Size()<=0||info.Size()>maxInspectSize{return result,fmt.Errorf("Wymagany regularny plik 1 B–128 MiB")}
- result.Size=info.Size()
- prefix:=make([]byte,512)
- n,e:=io.ReadFull(f,prefix)
- if e!=nil&&e!=io.EOF&&e!=io.ErrUnexpectedEOF{return result,e}
- result.Format,result.FDTBytes=identifyImageHeader(prefix[:n],result.Size)
- if _,e=f.Seek(0,io.SeekStart);e!=nil{return result,e}
- h:=sha256.New();c:=crc32.NewIEEE()
- n64,e:=io.Copy(io.MultiWriter(h,c),io.LimitReader(f,maxInspectSize+1));if e!=nil{return result,e}
+ b,e:=io.ReadAll(io.LimitReader(f,maxInspectSize+1));if e!=nil{return result,e}
  after,e:=f.Stat();if e!=nil{return result,e}
- if n64!=result.Size||after.Size()!=result.Size||!after.ModTime().Equal(info.ModTime()){return result,fmt.Errorf("Plik zmienil sie podczas odczytu")}
- result.SHA256=hex.EncodeToString(h.Sum(nil))
- result.CRC32=fmt.Sprintf("%08x",c.Sum32())
- result.Known=knownImage(result.SHA256,result.Size)
+ if int64(len(b))!=info.Size()||after.Size()!=info.Size()||!after.ModTime().Equal(info.ModTime()){return result,fmt.Errorf("Plik zmienil sie podczas odczytu")}
+ result=inspectBytes(b)
  return result,nil
 }
 
@@ -89,6 +80,10 @@ func runInspectImage(args []string)error{
  fmt.Printf("Plik: %s\nRozmiar: %d B\nSHA-256: %s\nCRC32 calosci: %s\nFormat: %s\n",filepath.Base(path),result.Size,result.SHA256,result.CRC32,result.Format)
  if result.FDTBytes!=0{fmt.Printf("Deklarowany rozmiar FDT: %d B; pozostale bajty: %d B\n",result.FDTBytes,result.Size-result.FDTBytes)}
  fmt.Println("Rozpoznanie:",result.Known)
+ p:=effectiveInfo(result)
+ if result.Payload!=nil{fmt.Printf("ZIP -> %s | %d B | SHA-256 %s | CRC32 %s\n",result.InnerName,p.Size,p.SHA256,p.CRC32)}
+ fmt.Printf("Profil: %s | model: %s | target: %s | devices: %v\n",p.Route,p.Board,p.Target,p.Devices)
+ if result.ArchiveNote!=""{fmt.Println(result.ArchiveNote)}
  fmt.Println("Nie zweryfikowano podpisu producenta; nie wykonano flashowania.")
  return nil
 }

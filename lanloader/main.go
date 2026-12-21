@@ -110,7 +110,7 @@ func observeNetconsole(ctx context.Context,peer net.IP,l *log.Logger){
  }
 }
 func run()error {
- fmt.Println("CUDY P5 LAN LOADER 2.2 | Windows | bez UART")
+ fmt.Println("CUDY P5 LAN LOADER 2.3 | Windows | bez UART")
  fmt.Println("Panel Cudy w normalnym trybie: 192.168.10.1; TFTP: PC 192.168.1.88, P5 192.168.1.119")
  fmt.Println("1. Test LAN (1 poprawne RRQ, do 90 s, bez wysylania)")
  fmt.Println("2. TFTP recovery.bin - wybrany oryginalny R21 2.4.27")
@@ -149,6 +149,11 @@ func run()error {
   }
   if mode=="6"{data,name,e=readManualRecovery(path)}else{data,name,e=readPayload(path,mode)};if e!=nil{return e}
   fmt.Printf("SHA-256 pliku: %s\nNazwa TFTP: %s | %d B\n",digest(data),name,len(data))
+  if mode=="6"&&payloadInfo(data).Route=="r21-candidate"{
+   expected:=ask(r,"SHA-256 nowego obrazu R21 z niezależnego źródła dostawcy: ")
+   if expected==""{return errors.New("Brak niezależnego SHA-256")}
+   if e=checkExpectedSHA(expected,digest(data));e!=nil{return e}
+  }
   if mode=="6"&&ask(r,"Nie zweryfikowano podpisu ani zgodnosci z NAND. Tylko jesli masz obraz recovery przeznaczony dla tego P5; ryzyko uszkodzenia. Wpisz TAK: ")!="TAK"{return nil}
   if mode=="2"&&ask(r,"Stock recovery moze zresetowac ustawienia P5. Wpisz TAK, aby udostepnic oryginalny obraz: ")!="TAK"{return nil}
  }
