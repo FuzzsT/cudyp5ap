@@ -47,3 +47,8 @@ Thank you.
 5. Choose the matching OpenWrt stock-layout image only once the installation path is confirmed. Do not repartition without the documented custom-bootloader route and verified backups.
 
 Until these conditions are met, no LAN-only transition recovery.bin is marked flashable.
+
+
+## Transition Preparation Kit
+
+The new workflow `.github/workflows/p5-transition-kit.yml` assembles an explicitly incomplete first-install kit. It includes a local Windows byte-for-byte staging tool for a manufacturer-supplied image with independently supplied SHA-256 and documented transport, previously compiled RC3 stock-layout OpenWrt stage-2 images, and LAN Loader 2.0. No recovery.bin is created by CI. The tool does not verify the manufacturer signature, sign, alter, or transmit the image. No new first-install route was discovered. The original source forum thread could not be retrieved in the web research; the public MayorBug installation guide still states that a working UART is required for the initial launch. The support request remains a draft, not sent.

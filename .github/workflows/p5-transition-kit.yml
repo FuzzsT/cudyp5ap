@@ -1,0 +1,87 @@
+name: P5 authorized transition preparation kit
+on:
+  push:
+    branches: [p5-transition-audit]
+    paths: ['transitionprep/**', '.github/workflows/p5-transition-kit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows_test:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Validate raw copy, hash and format gates on both Windows architectures
+        working-directory: transitionprep
+        shell: pwsh
+        run: |
+          foreach ($arch in 'amd64','386') {
+            $env:GOARCH = $arch
+            go test -v ./...
+            if ($LASTEXITCODE) { throw "Go Windows $arch test failure" }
+          }
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Test and compile transition preparation tool without any signing functions
+        working-directory: transitionprep
+        run: |
+          set -euo pipefail
+          go test -v ./...
+          go vet ./...
+          mkdir -p ../bundle/01-Stage1-Preparation ../bundle/02-Stage2-OpenWrt
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../bundle/01-Stage1-Preparation/P5-TRANSITION-PREP-x64.exe .
+          CGO_ENABLED=0 GOOS=windows GOARCH=386 go build -trimpath -ldflags '-s -w' -o ../bundle/01-Stage1-Preparation/P5-TRANSITION-PREP-x86.exe .
+          cp PREPARE-TRANSITION.cmd ../bundle/01-Stage1-Preparation/
+          cp README-PL.txt ../bundle/START-HERE-PL.txt
+      - name: Fetch already compiled stock-layout images (stage 2 only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='https://github.com/FuzzsT/cudyp5ap/releases/download/p5-aio-go-v2.1.0-rc3'
+          cd bundle/02-Stage2-OpenWrt
+          fetch() {
+            local name="$1" hash="$2"
+            curl --fail --location --retry 3 "$base/$name" -o "$name"
+            printf '%s  %s\n' "$hash" "$name" | sha256sum -c
+          }
+          fetch openwrt-qualcommax-ipq50xx-cudy_p5-initramfs-uImage.itb 1e61fc9ff0946c4fb7028d233b866604ecd2693ede47bd18a6233ea2b6e0d313
+          fetch openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-factory.ubi ff732b349e52b16a5fa62a0b0424895b6799a659965a33d8f5bd6f615724091d
+          fetch openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin 83066ddbb380c06ae47eae5a5f2fe31c3660ca431e9247ee1f02a10cc8228aa9
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50803894225
+          name: Cudy-P5-LAN-Loader-v2.0-Windows
+          path: bundle/03-LAN-Loader
+      - name: Verify the loader and enforce missing Stage 1 state
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd bundle/03-LAN-Loader && sha256sum -c SHA256SUMS)
+          cp docs/TRANSITION-STATUS.md bundle/RESEARCH.md
+          printf 'Stage 1: NOT PROVIDED — manufacturer authorization required\nStage 2: already compiled release p5-aio-go-v2.1.0-rc3, no new firmware compile\nLoader: run 50803894225\nPreparation tool: commit %s\n' "$GITHUB_SHA" > bundle/PROVENANCE.txt
+          if find bundle -type f \( -iname 'recovery.bin' -o -iname 'recovery-LuCI-ONLY.bin' \) | grep -q .; then echo 'Unexpected first-install alias'; exit 1; fi
+          (cd bundle && find . -type f ! -path './SHA256SUMS' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-Transition-Preparation-Stage2-Kit
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 30
