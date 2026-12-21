@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.2 - Windows portable x64/x86
+CUDY P5 LAN LOADER 1.3 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -28,3 +28,7 @@ Fabryczny BIN pobierz z https://www.cudy.com/pages/download-center/p5-1-0
 NIE MA potwierdzonej instalacji custom firmware przez fabryczne RESET/TFTP bez UART.
 Program nie tworzy podpisu, nie zapisuje samodzielnie NAND, nie uruchamia bootelf,
 nie omija podpisu i nie oznacza ACK jako udanej instalacji.
+
+ANALIZA LOGOW OFFLINE
+Uruchom ANALIZUJ-LOGI.cmd w folderze programu. Mozesz przeciagnac folder ze starszymi logami na ten plik CMD lub skopiowac pliki P5-LAN*.log do folderu programu.
+Raport P5-LAN-ANALIZA-*.txt zostanie zapisany lokalnie. Analizator nie uruchamia serwera, nie zmienia ustawien karty i nie wysyla logow. Koncowy ACK nie potwierdza podpisu ani instalacji.
