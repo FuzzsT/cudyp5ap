@@ -28,6 +28,8 @@ var guiPage string
 type guiStatus struct {
  Running bool
  Status string
+ Phase string
+ DeadlineMS int64
  Mode string
  Done,Total int
  Log []string
@@ -42,6 +44,10 @@ type guiApp struct {
 func (a *guiApp) snapshot()guiStatus{
  a.mu.Lock();defer a.mu.Unlock()
  out:=a.state;out.Log=append([]string(nil),out.Log...);return out
+}
+func (a *guiApp) setPhase(phase string){
+ a.mu.Lock();defer a.mu.Unlock()
+ a.state.Phase=phase
 }
 func (a *guiApp) event(message string,done int,logger *log.Logger){
  a.mu.Lock();defer a.mu.Unlock()
@@ -71,22 +77,26 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
  if a.parent.Err()!=nil{a.mu.Unlock();return fmt.Errorf("Program jest zamykany")}
  ctx,cancel:=context.WithTimeout(a.parent,sessionDuration(mode))
  a.cancel=cancel
- a.state=guiStatus{Running:true,Status:"Konfiguruję kartę Ethernet...",Mode:mode,Total:len(data),Log:[]string{}}
+ deadline,_:=ctx.Deadline()
+ a.state=guiStatus{Running:true,Status:"Konfiguruję kartę Ethernet...",Phase:"preparing",DeadlineMS:deadline.UnixMilli(),Mode:mode,Total:len(data),Log:[]string{}}
  a.wg.Add(1)
  a.mu.Unlock()
  go func(){
   defer a.wg.Done()
-  defer func(){cancel();a.mu.Lock();a.state.Running=false;a.cancel=nil;a.mu.Unlock()}()
+  defer func(){cancel();a.mu.Lock();a.state.Running=false;a.cancel=nil;if a.state.Phase=="preparing"||a.state.Phase=="waiting-reset"||a.state.Phase=="transferring"{a.state.Phase="error"};a.mu.Unlock()}()
   f,e:=os.CreateTemp(".","P5-LAN-GUI-*.log")
   if e!=nil{a.event("STOP: nie można zapisać logu: "+e.Error(),-1,nil);return}
   defer f.Close()
   logger:=log.New(f,"",log.LstdFlags)
-  report:=func(msg string,done int){a.event(msg,done,logger)}
+  report:=func(msg string,done int){
+   if mode!="1"&&done==0&&strings.HasPrefix(msg,"RRQ "){a.setPhase("transferring")}
+   a.event(msg,done,logger)
+  }
   report("Log: "+f.Name(),-1)
   cleanup,e:=prepareIP(index)
   if e!=nil{report("STOP: "+e.Error()+"; jeżeli potrzeba, uruchom START.cmd jako administrator.",-1);return}
   defer func(){if e:=cleanup();e!=nil{report("Sprawdź adres karty: "+e.Error(),-1)}else{logger.Print("Adres dodany przez program usunięto.")}}()
-  if ctx.Err()!=nil{report("Sesja anulowana.",-1);return}
+  if ctx.Err()!=nil{a.setPhase("cancelled");report("Sesja anulowana.",-1);return}
   var mon sync.WaitGroup
   mon.Add(1)
   go func(){defer mon.Done();observeNetconsole(ctx,peer,log.New(eventWriter(func(s string){a.note(s,logger)}),"",0))}()
@@ -96,20 +106,29 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
   defer listener.Close()
   target:="automatyczny adres P5, tylko odizolowana sieć"
   if peer!=nil{target=peer.String()}
-  report("GOTOWE "+addrPC+":69; "+target+". Włącz odpowiedni tryb P5.",0)
+  a.setPhase("waiting-reset")
+  report("GOTOWE "+addrPC+":69; "+target+". Czekam na właściwe RRQ.",0)
+  if mode=="3"{
+   a.note("Uruchom bootloader proszący o oryginalną nazwę ELF; fabryczny RESET nie uruchamia ELF.",logger)
+  }else{
+   a.note("Wyłącz zasilanie, przytrzymaj RESET i włącz P5. Trzymaj RESET do RRQ (test) lub rozpoczęcia transferu (stock). 10 s to wskazówka.",logger)
+  }
+  if mode=="1"{a.note("Test: nie wysyłam firmware.",logger)}else{a.note("Uzbrojono TFTP dla "+name+"; transfer dopiero po zgodnym RRQ.",logger)}
   if mode=="1"{e=observeRequests(ctx,listener,peer,report)}else{e=serveWithPolicy(ctx,listener,peer,name,data,report,mode=="3")}
   if e==errStockRecoveryRequested{
+   a.setPhase("blocked")
    report("ZABLOKOWANE: P5 żąda recovery.bin. Fabryczny tryb nie zażądał ELF. Nic nie wysłano.",-1)
    return
   }
-  if e!=nil&&ctx.Err()==nil{report("STOP: "+e.Error(),-1);return}
+  if e!=nil&&ctx.Err()==nil{a.setPhase("error");report("STOP: "+e.Error(),-1);return}
   if ctx.Err()!=nil{
+   if ctx.Err()==context.DeadlineExceeded{a.setPhase("timeout")}else{a.setPhase("cancelled")}
    if mode=="1"&&ctx.Err()==context.DeadlineExceeded{report("TEST LAN: BRAK RRQ w czasie 90 s; firmware nie wysłano.",-1)
    }else if mode=="1"{report("TEST LAN: anulowano; firmware nie wysłano.",-1)
    }else{report("Sesja zakończona/anulowana. Sprawdź log.",-1)}
    return
   }
-  if mode!="1"{report("ACK końcowy: transfer zakończony. Instalacja lub BOOT ELF niepotwierdzone; nie odłączaj zasilania P5.",len(data))}
+  if mode!="1"{a.setPhase("ack");report("ACK końcowy: transfer zakończony. Instalacja lub BOOT ELF niepotwierdzone; nie odłączaj zasilania P5.",len(data))}else{a.setPhase("test-pass")}
  }()
  return nil
 }
@@ -243,10 +262,10 @@ func runGUI()error{
  prefix:="/"+hex.EncodeToString(raw[:])+"/"
  origin:="http://"+listener.Addr().String()
  ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt);defer cancel()
- a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet."}}
+ a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet.",Phase:"idle"}}
  srv:=&http.Server{Handler:a.handler(prefix,origin),ReadHeaderTimeout:5*time.Second,ReadTimeout:2*time.Minute,WriteTimeout:2*time.Minute,MaxHeaderBytes:32768}
  url:=origin+prefix
- fmt.Println("Cudy P5 LAN Loader 1.5 — panel lokalny:",url)
+ fmt.Println("Cudy P5 LAN Loader 1.6 — panel lokalny:",url)
  fmt.Println("Zamknij program przez Ctrl+C po zatrzymaniu TFTP.")
  if runtime.GOOS=="windows"{_ = exec.Command("rundll32","url.dll,FileProtocolHandler",url).Start()}else{_ = exec.Command("xdg-open",url).Start()}
  go func(){<-ctx.Done();a.stop();shutdown,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();_ = srv.Shutdown(shutdown)}()

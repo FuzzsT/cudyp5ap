@@ -110,7 +110,7 @@ func observeNetconsole(ctx context.Context,peer net.IP,l *log.Logger){
  }
 }
 func run()error {
- fmt.Println("CUDY P5 LAN LOADER 1.5 | Windows | bez UART")
+ fmt.Println("CUDY P5 LAN LOADER 1.6 | Windows | bez UART")
  fmt.Println("Panel Cudy w normalnym trybie: 192.168.10.1; TFTP: PC 192.168.1.88, P5 192.168.1.119")
  fmt.Println("1. Test LAN (1 poprawne RRQ, do 90 s, bez wysylania)")
  fmt.Println("2. TFTP recovery.bin - wybrany oryginalny R21 2.4.27")
@@ -165,7 +165,10 @@ func run()error {
  defer func(){cancel();wg.Wait()}()
  c,e:=net.ListenUDP("udp4",&net.UDPAddr{IP:net.ParseIP(addrPC),Port:69});if e!=nil{return fmt.Errorf("UDP 69: %w; zakoncz inne TFTP lub zezwol programowi w zaporze",e)}
  defer c.Close()
- l.Printf("GOTOWE %s:69. Oczekuje na P5 %s. Wylacz i wlacz router w odpowiednim trybie.",addrPC,peer)
+ l.Printf("GOTOWE %s:69. Oczekuje na P5 %s.",addrPC,peer)
+ if mode=="3"{l.Print("Uruchom bootloader, ktory zada oryginalnej nazwy ELF. Fabryczny RESET nie uruchamia ELF.")
+ }else{l.Print("Wylacz zasilanie P5, przytrzymaj RESET i wlacz zasilanie. Trzymaj do wykrycia RRQ (test) lub rozpoczecia transferu (stock); 10 s to tylko orientacyjny czas.")}
+ if mode=="1"{l.Print("TEST: zero wyslanych bajtow.")}else{l.Printf("Uzbrojono TFTP; plik %s zostanie wyslany dopiero po zgodnym RRQ.",name)}
  progress:=-5
  events:=func(msg string,done int){
   if msg!=""{l.Print(msg)}

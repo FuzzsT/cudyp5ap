@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.5 - Windows portable x64/x86
+CUDY P5 LAN LOADER 1.6 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -41,3 +41,10 @@ NOWE GUI: WYBOR PLIKU I AUTO ROZPOZNANIE
 Wybierz BIN, ZIP, ELF, ITB lub UBI i kliknij Rozpoznaj i dobierz tryb. Analiza odbywa sie w lokalnym procesie, nie uruchamia serwera TFTP.
 Dokladnie rozpoznany oryginalny R21 2.4.27: tryb 2, automatyczna nazwa TFTP recovery.bin. Wybrany zweryfikowany ELF RC3: tryb 3, wylacznie jego oryginalna nazwa TFTP (lub ELF dolaczony do paczki, gdy nie wybrano pliku). Inne obrazy nie sa automatycznie wysylane.
 Plik recovery-LuCI-ONLY.bin i zgodny sysupgrade sluza do dzialajacego OpenWrt, nie fabrycznego panelu 192.168.10.1 i nie pierwszej instalacji RESET/TFTP. AUTO nie zastapi autoryzacji obrazu ani polecenia bootelf.
+
+UZBROJ TFTP I CZEKAJ NA RESET (v1.6)
+1. Polacz P5 i PC izolowanym LAN. Wybierz poprawny obraz i tryb; zamknij pozostale serwery TFTP.
+2. Kliknij Uzbroj. Dopiero gdy GUI pokazuje GOTOWE / CZEKA NA RRQ, wylacz zasilanie, wcisnij RESET i wlacz zasilanie, trzymajac RESET.
+3. Opcjonalny licznik 10 s uruchom recznie po wlaczeniu zasilania. To wskazowka, nie warunek urzadzenia. Nie zwalniaj tylko dlatego, ze uplynelo 10 s. Obserwuj RRQ, transfer i kontrolki.
+   Tryb testowy nic nie wysyla; konczy po prawidlowym RRQ. Tryb stock odsyla tylko zweryfikowany oryginalny obraz po zgodnym RRQ. Tryb ELF wymaga bootloadera proszacego o oryginalna nazwe ELF, nie fabrycznego RESET.
+4. Gdy zacznie sie transfer stock, zwolnij RESET; nie odlaczaj zasilania do zakonczenia procesu w routerze. Koncowy ACK nie potwierdza instalacji ani podpisu.
