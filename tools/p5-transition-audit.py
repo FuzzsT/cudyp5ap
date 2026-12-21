@@ -99,7 +99,25 @@ def sdk_report(path):
                 if counts: selected.append({"path":n,"build_term_counts":counts})
     return {"P5_target_config":target,"public_build_recipe_candidates":selected,"note":"Keyword counts identify packaging references, not usable signing credentials or proof of acceptance."}
 
+def selftest():
+    pack = lambda n: struct.pack(">I",n)
+    structure = pack(1)+b"\x00\x00\x00\x00"+pack(2)+pack(9)
+    total = 56+len(structure)
+    hdr = struct.pack(">10I",0xd00dfeed,total,56,total,40,17,16,0,0,len(structure))
+    fixture = hdr+b"\x00"*16+structure
+    assert fdt_report(fixture)["declared_bytes"] == total
+    assert fdt_report(fixture+b"trailer")["bytes_after_fdt"] == 7
+    assert fdt_report(b"plain tar") is None
+    try:
+        fdt_report(fixture[:-1])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Truncated FDT accepted")
+    print("FDT self-test: PASS")
+
 def main():
+    selftest()
     if len(sys.argv)!=5: raise SystemExit("usage: p5-transition-audit.py SDK.tar.gz stock.zip custom.bin report.json")
     sdk, stock_zip, custom, out=map(Path,sys.argv[1:])
     if custom.stat().st_size>64*1024*1024: raise ValueError("Custom image too large for audit")
