@@ -65,7 +65,7 @@ func match(s string,r string,want string)bool{
  return len(m)==1&&strings.EqualFold(m[0][1],want)
 }
 func countOK(s string)bool{return match(s,"(?i)Bytes transferred\\s*=\\s*([0-9]+)\\b",strconv.Itoa(len(elf)))}
-func crcOK(s string)bool{return match(s,"(?i)CRC32\\s+for\\s+(?:0x)?44000000\\b[^\\r\\n]*?==>\\s*([0-9a-f]{8})\\b",fmt.Sprintf("%08x",crc32.ChecksumIEEE(elf)))}
+func crcOK(s string)bool{return len(regexp.MustCompile("(?i)crc32\\s+for").FindAllString(s,-1))==1 && strings.Count(s,"==>")==1 && match(s,"(?i)CRC32\\s+for\\s+(?:0x)?44000000\\b[^\\r\\n]*?==>\\s*([0-9a-f]{8})\\b",fmt.Sprintf("%08x",crc32.ChecksumIEEE(elf)))}
 var bootCommands=[]string{
 	"setenv ethact eth1",
 	"setenv ipaddr 192.168.1.1",
