@@ -1,0 +1,27 @@
+CUDY P5 LAN LOADER 1.0 - Windows portable x64/x86
+================================================
+Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
+Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
+Jesli brak uprawnien do dodania adresu, uruchom START.cmd jako administrator.
+
+1. Rozpakuj paczke; odlacz P5 od innych sieci, polacz PC z LAN routera.
+2. Zamknij Tftpd32/64 i inne serwery UDP 69.
+3. Uruchom START.cmd. Opcja 1 sprawdza RRQ i pasywnie nasluchuje UDP 6666.
+   Nie wysyla zadnych obrazow ani polecen. Pakiet UDP 6666 nie jest dowodem
+   dostepnej konsoli; w fabrycznym U-Boot nie znaleziono Netconsole.
+4. Opcja 2 udostepnia sprawdzony oryginalny Cudy R21 2.4.27.
+   Wskaz ZIP lub BIN od producenta; program zweryfikuje SHA-256 i zachowa
+   identyczne bajty, udostepniajac plik pod nazwa recovery.bin. Nie jest OpenWrt.
+5. Opcja 3 udostepnia przypiety do RC3 plik RAM-ONLY ELF pod jego
+   ORYGINALNA NAZWA. Zrodlem musi byc bootloader proszacy o ten plik.
+   Fabryczne RESET/TFTP prosi o recovery.bin i NIE otrzyma wtedy ELF.
+   Nie probuj flashowac ELF. Sam transfer NIE uruchamia ELF ani OpenWrt.
+6. Wybierz numer fizycznej karty Ethernet. Wlacz odpowiedni tryb P5.
+7. Program loguje RRQ, postep, ACK koncowy, ewentualne odrzucenia. Log P5-LAN-*.log
+   pozostaje przy aplikacji. Gdy widzisz ACK, poczekaj na wynik routera;
+   nie odlaczaj zasilania. UDP 69 nasluchuje do 8 minut lub konca transferu.
+W przypadku problemu z zapora zezwol tylko aplikacji na lokalny ruch; nie wylaczaj calosci zapory.
+Fabryczny BIN pobierz z https://www.cudy.com/pages/download-center/p5-1-0
+NIE MA potwierdzonej instalacji custom firmware przez fabryczne RESET/TFTP bez UART.
+Program nie tworzy podpisu, nie zapisuje samodzielnie NAND, nie uruchamia bootelf,
+nie omija podpisu i nie oznacza ACK jako udanej instalacji.
