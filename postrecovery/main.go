@@ -9,7 +9,6 @@ import (
  "io"
  "log"
  "net"
- "net/http"
  "os"
  "os/signal"
  "strconv"
@@ -78,18 +77,6 @@ func arp(source,dest string)string{
  if r!=0||size!=6{return "-"}
  return net.HardwareAddr(mac[:size]).String()
 }
-func check(ctx context.Context,t target)string{
- dial:= &net.Dialer{Timeout:1200*time.Millisecond, LocalAddr:&net.TCPAddr{IP:net.ParseIP(t.source)}}
- tr:=&http.Transport{DialContext:dial.DialContext,DisableKeepAlives:true}
- defer tr.CloseIdleConnections()
- c:=http.Client{Transport:tr,Timeout:2*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
- httpStatus:="-"
- req,e:=http.NewRequestWithContext(ctx,"GET","http://"+t.ip+"/",nil)
- if e==nil{if r,e:=c.Do(req);e==nil{httpStatus=r.Status;r.Body.Close()}}
- https:="-"
- if p,e:=dial.DialContext(ctx,"tcp4",net.JoinHostPort(t.ip,"443"));e==nil{https="TCP OK";p.Close()}
- return fmt.Sprintf("%s (z %s) | ARP %s | HTTP %s | HTTPS %s",t.ip,t.source,arp(t.source,t.ip),httpStatus,https)
-}
 func monitor(ctx context.Context,d net.Interface,ready map[string]bool){
  start:=time.Now();old:=""
  for ctx.Err()==nil{
@@ -100,9 +87,9 @@ func monitor(ctx context.Context,d net.Interface,ready map[string]bool){
    if now.Flags&net.FlagUp==0{log.Println("Karta bez polaczenia. Oczekuje na restart P5.")}
   }
   var wg sync.WaitGroup
-  for _,t:=range targets{if !ready[t.source]{continue};wg.Add(1);go func(t target){defer wg.Done();exists,e:=checkAddress(d.Index,net.ParseIP(t.source));if e!=nil||!exists{log.Printf("%s: brak bezpiecznej trasy/IP: %v",t.ip,e);return};log.Println(check(ctx,t))}(t)}
+  for _,t:=range targets{if !ready[t.source]{continue};wg.Add(1);go func(t target){defer wg.Done();exists,e:=checkAddress(d.Index,net.ParseIP(t.source));if e!=nil||!exists{log.Printf("%s: brak bezpiecznej trasy/IP: %v",t.ip,e);return};log.Println(adminProbe(ctx,t))}(t)}
   wg.Wait()
-  log.Printf("Czas monitorowania %s | HTTP 200/302/401 oznacza odpowiedz panelu; TCP 443 tylko otwarty port.",time.Since(start).Round(time.Second))
+  log.Printf("Czas monitorowania %s | HTTP i SSH wykryto pasywnie; tytul jest wskazowka, dostep administracyjny niepotwierdzony.",time.Since(start).Round(time.Second))
   select{case <-ctx.Done():return;case <-time.After(5*time.Second):}
  }
 }
@@ -128,10 +115,10 @@ func tftpSession(ctx context.Context,c *net.UDPConn,data []byte){
 }
 func run()error{
  log.SetFlags(log.Ltime)
- f,e:=os.OpenFile("P5-Post-Recovery-"+time.Now().Format("20060102-150405")+".log",os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600)
+ f,e:=os.OpenFile("P5-Admin-Diagnostic-"+time.Now().Format("20060102-150405")+".log",os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600)
  if e==nil{defer f.Close();log.SetOutput(io.MultiWriter(os.Stdout,f));defer log.SetOutput(os.Stdout)}else{log.Println("Nie utworzono logu:",e)}
- log.Println("P5 Post-Recovery Diagnostic | Bez UART")
- log.Println("1. Monitor HTTP/ARP/TFTP bez wysylania firmware (domyslnie)")
+ log.Println("P5 Admin Diagnostic RC4 | Bez UART")
+ log.Println("1. Monitor HTTP/HTTPS/SSH/ARP/TFTP bez wysylania firmware (domyslnie)")
  log.Println("2. Przywroc oryginalny stock R21 2.4.27 przez TFTP i monitoruj rozruch")
  mode:=ask("Tryb [1/2]: ")
  if mode!=""&&mode!="1"&&mode!="2"{return fmt.Errorf("Anulowano")}
@@ -166,8 +153,8 @@ func run()error{
   }
  }
  wg.Add(1);go func(){defer wg.Done();monitor(ctx,d,ready)}()
- log.Println("Limit 8 minut. Enter konczy monitoring. Podczas przywracania stock nie odlaczaj zasilania.")
- end:=make(chan struct{});go func(){_,_=input.ReadString('\n');close(end)}()
+ log.Println("Limit 8 minut. Wpisz R + Enter przed zamierzonym restartem P5; Enter bez tekstu konczy monitoring. Nie odlaczaj zasilania podczas recovery.")
+ end:=make(chan struct{});go func(){defer close(end);for{line,e:=input.ReadString('\n');s:=strings.TrimSpace(line);if e!=nil||s==""{return};if strings.EqualFold(s,"R"){log.Println("UZYTKOWNIK: planowany restart P5 oznaczony")}else{log.Println("R + Enter oznacza restart; Enter konczy")}}}()
  select{case <-ctx.Done():case <-end:}
  cancel();wg.Wait()
  return nil
