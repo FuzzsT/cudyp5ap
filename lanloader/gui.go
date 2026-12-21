@@ -93,6 +93,8 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
    a.event(msg,done,logger)
   }
   report("Log: "+f.Name(),-1)
+  if mode=="1"{a.note("WYBRANO TEST LAN — 0 B, bez transferu.",logger)
+  }else{a.note(fmt.Sprintf("WYBRANO TRANSFER TFTP — %s | %d B | SHA-256 %s",name,len(data),digest(data)),logger)}
   cleanup,e:=prepareIP(index)
   if e!=nil{report("STOP: "+e.Error()+"; jeżeli potrzeba, uruchom START.cmd jako administrator.",-1);return}
   defer func(){if e:=cleanup();e!=nil{report("Sprawdź adres karty: "+e.Error(),-1)}else{logger.Print("Adres dodany przez program usunięto.")}}()
@@ -173,7 +175,7 @@ func inspectGUIUpload(path,ext string)(guiInspection,error){
  if strings.HasPrefix(info.Known,"OpenWrt P5 RC3"){
   out.Hint="To obraz OpenWrt dla odpowiedniego layoutu. Sysupgrade/recovery-LuCI-ONLY.bin wymaga działającego zgodnego OpenWrt; initramfs lub factory UBI wymaga odpowiedniej istniejącej ścieżki recovery. Nie podawaj go do fabrycznego RESET/TFTP jako recovery.bin."
  }else{
-  out.Hint="Brak zweryfikowanego trybu pierwszej instalacji dla tego pliku. Nic nie wysłano. Sama nazwa recovery.bin, CRC i typ nagłówka nie potwierdzają podpisu."
+  out.Hint="Brak zweryfikowanego trybu transferu dla tego pliku. Nie uruchomiono testu ani transferu. Sama nazwa recovery.bin, CRC i typ nagłówka nie potwierdzają podpisu."
  }
  return out,nil
 }
@@ -265,7 +267,7 @@ func runGUI()error{
  a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet.",Phase:"idle"}}
  srv:=&http.Server{Handler:a.handler(prefix,origin),ReadHeaderTimeout:5*time.Second,ReadTimeout:2*time.Minute,WriteTimeout:2*time.Minute,MaxHeaderBytes:32768}
  url:=origin+prefix
- fmt.Println("Cudy P5 LAN Loader 1.6 — panel lokalny:",url)
+ fmt.Println("Cudy P5 LAN Loader 1.7 — panel lokalny:",url)
  fmt.Println("Zamknij program przez Ctrl+C po zatrzymaniu TFTP.")
  if runtime.GOOS=="windows"{_ = exec.Command("rundll32","url.dll,FileProtocolHandler",url).Start()}else{_ = exec.Command("xdg-open",url).Start()}
  go func(){<-ctx.Done();a.stop();shutdown,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();_ = srv.Shutdown(shutdown)}()

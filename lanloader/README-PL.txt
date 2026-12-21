@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.6 - Windows portable x64/x86
+CUDY P5 LAN LOADER 1.7 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -48,3 +48,5 @@ UZBROJ TFTP I CZEKAJ NA RESET (v1.6)
 3. Opcjonalny licznik 10 s uruchom recznie po wlaczeniu zasilania. To wskazowka, nie warunek urzadzenia. Nie zwalniaj tylko dlatego, ze uplynelo 10 s. Obserwuj RRQ, transfer i kontrolki.
    Tryb testowy nic nie wysyla; konczy po prawidlowym RRQ. Tryb stock odsyla tylko zweryfikowany oryginalny obraz po zgodnym RRQ. Tryb ELF wymaga bootloadera proszacego o oryginalna nazwe ELF, nie fabrycznego RESET.
 4. Gdy zacznie sie transfer stock, zwolnij RESET; nie odlaczaj zasilania do zakonczenia procesu w routerze. Koncowy ACK nie potwierdza instalacji ani podpisu.
+
+WAŻNE v1.7: brak automatycznego przełączania na Test LAN. Wybór pliku automatycznie uruchamia lokalną analizę. Rozpoznany stock wybiera transfer recovery.bin, rozpoznany ELF wybiera transfer ELF. Nieznany plik pozostawia brak trybu. Test LAN wybierz tylko ręcznie. Przed kliknięciem TRANSFER potwierdź tryb i kartę; w dzienniku szukaj WYBRANO TRANSFER oraz liczby bajtów. W trybie testu zawsze WYBRANO TEST LAN — 0 B.
