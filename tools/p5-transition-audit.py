@@ -66,8 +66,21 @@ def fdt_report(data):
     if not finished: raise ValueError("Missing FDT END")
     return result
 
+def fwtool_trailer(data):
+    # OpenWrt fwimage.h: 16-byte network-order trailer with magic, CRC, type and length.
+    # This is structural recognition only; it does not establish a trusted signature.
+    end=len(data)
+    blocks=[]
+    while end>=16 and len(blocks)<16:
+        magic, crc, kind, size=struct.unpack_from(">IIB3xI",data,end-16)
+        if magic!=0x46577830 or not (16<=size<=end) or kind not in (0,1):
+            break
+        blocks.append({"type":"signature" if kind==0 else "metadata","record_bytes":size})
+        end-=size
+    return {"recognized_records_from_end":blocks,"remaining_payload_bytes":end,"note":"No signature contents or secrets exported; does not validate trust."}
+
 def image_report(data):
-    return {"size_bytes":len(data),"sha256":digest(data),"crc32":"%08X"%(zlib.crc32(data)&0xffffffff),"first_magic":data[:4].hex(),"format_fdt":fdt_report(data)}
+    return {"size_bytes":len(data),"sha256":digest(data),"crc32":"%08X"%(zlib.crc32(data)&0xffffffff),"first_magic":data[:4].hex(),"format_fdt":fdt_report(data),"fwtool_trailer":fwtool_trailer(data)}
 
 def read_stock(p):
     with zipfile.ZipFile(p) as z:
