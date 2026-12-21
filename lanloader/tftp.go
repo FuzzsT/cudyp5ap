@@ -50,7 +50,17 @@ func transfer(ctx context.Context, bind net.IP, peer *net.UDPAddr, data []byte, 
 		if count<512{return nil}
 	}
 }
+func peerAllowed(expected,actual net.IP)bool{
+ if expected!=nil{return actual.Equal(expected)}
+ _,e:=peerAddress(actual.String())
+ return e==nil
+}
+
+var errStockRecoveryRequested=errors.New("P5 prosi o recovery.bin: tryb fabryczny RESET/TFTP, nie ELF. Nie wyslano pliku.")
 func serve(ctx context.Context, listener *net.UDPConn, expected net.IP, name string, data []byte, events eventFunc)error{
+ return serveWithPolicy(ctx,listener,expected,name,data,events,false)
+}
+func serveWithPolicy(ctx context.Context, listener *net.UDPConn, expected net.IP, name string, data []byte, events eventFunc, stopOnStock bool)error{
 	defer listener.Close()
 	go func(){<-ctx.Done();listener.Close()}()
 	buf:=make([]byte,2048)
@@ -58,7 +68,11 @@ func serve(ctx context.Context, listener *net.UDPConn, expected net.IP, name str
 	for{
 		n,peer,e:=listener.ReadFromUDP(buf);if e!=nil{if ctx.Err()!=nil{return ctx.Err()};return e}
 		request,ok:=parseRRQ(buf[:n])
-		if !peer.IP.Equal(expected)||!ok||request!=name{
+        if stopOnStock&&ok&&peerAllowed(expected,peer.IP)&&name==ramName&&request==stockName{
+            events(fmt.Sprintf("P5 %s zada recovery.bin; ELF NIE wyslano",peer.IP),-1)
+            return errStockRecoveryRequested
+        }
+		if !peerAllowed(expected,peer.IP)||!ok||request!=name{
 			if ok&&time.Since(lastReject)>time.Second{events(fmt.Sprintf("RRQ od %s: %q — odrzucono (oczekiwano %s / %s)",peer.IP,request,expected,name),-1);lastReject=time.Now()};continue
 		}
 		events("RRQ "+name+" od "+peer.IP.String(),0)

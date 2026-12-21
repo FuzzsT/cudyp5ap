@@ -55,10 +55,10 @@ jobs:
           go vet ./...
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../dist/P5-LAN-LOADER-x64.exe .
           CGO_ENABLED=0 GOOS=windows GOARCH=386 go build -trimpath -ldflags '-s -w' -o ../dist/P5-LAN-LOADER-x86.exe .
-          cp START.cmd README-PL.txt ../dist/
+          cp START.cmd START-CLI.cmd README-PL.txt ../dist/
           (cd ../dist && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: Cudy-P5-LAN-Loader-v1.0-Windows
+          name: Cudy-P5-LAN-Loader-v1.1-Windows
           path: dist/
           if-no-files-found: error

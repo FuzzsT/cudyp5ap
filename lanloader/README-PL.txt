@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.0 - Windows portable x64/x86
+CUDY P5 LAN LOADER 1.1 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -6,7 +6,7 @@ Jesli brak uprawnien do dodania adresu, uruchom START.cmd jako administrator.
 
 1. Rozpakuj paczke; odlacz P5 od innych sieci, polacz PC z LAN routera.
 2. Zamknij Tftpd32/64 i inne serwery UDP 69.
-3. Uruchom START.cmd. Opcja 1 sprawdza RRQ i pasywnie nasluchuje UDP 6666.
+3. Uruchom START.cmd (lokalny panel WWW) lub START-CLI.cmd (menu tekstowe). Opcja 1 sprawdza RRQ i pasywnie nasluchuje UDP 6666.
    Nie wysyla zadnych obrazow ani polecen. Pakiet UDP 6666 nie jest dowodem
    dostepnej konsoli; w fabrycznym U-Boot nie znaleziono Netconsole.
 4. Opcja 2 udostepnia sprawdzony oryginalny Cudy R21 2.4.27.
@@ -14,7 +14,8 @@ Jesli brak uprawnien do dodania adresu, uruchom START.cmd jako administrator.
    identyczne bajty, udostepniajac plik pod nazwa recovery.bin. Nie jest OpenWrt.
 5. Opcja 3 udostepnia przypiety do RC3 plik RAM-ONLY ELF pod jego
    ORYGINALNA NAZWA. Zrodlem musi byc bootloader proszacy o ten plik.
-   Fabryczne RESET/TFTP prosi o recovery.bin i NIE otrzyma wtedy ELF.
+   Fabryczne RESET/TFTP prosi o recovery.bin; program natychmiast zatrzyma sesje ELF bez wysylania.
+   Takie zachowanie potwierdzil fizyczny P5 wlasciciela w logu 21.12.2026.
    Nie probuj flashowac ELF. Sam transfer NIE uruchamia ELF ani OpenWrt.
 6. Wybierz numer fizycznej karty Ethernet. Wlacz odpowiedni tryb P5.
 7. Program loguje RRQ, postep, ACK koncowy, ewentualne odrzucenia. Log P5-LAN-*.log

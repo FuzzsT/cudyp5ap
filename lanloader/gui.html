@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cudy P5 LAN Loader</title>
+<style>
+:root{color-scheme:dark;--bg:#10151d;--panel:#19222e;--line:#344151;--muted:#a3b4c6;--accent:#50c9ad;--text:#eef3f8;--danger:#ffac91}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{width:min(1020px,100%);margin:0 auto;padding:28px 20px}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;gap:14px}h1{font-size:25px;margin:0;font-weight:650;letter-spacing:-.4px}small,.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}h2{font-size:16px;margin:0 0 16px}
+label{display:block;color:var(--muted);font-size:13px;font-weight:550;margin:12px 0 6px}
+select,input:not([type=checkbox]){background:#101820;border:1px solid var(--line);color:var(--text);border-radius:7px;min-height:42px;width:100%;padding:9px 10px;font:inherit}
+input[type=file]{padding:7px}.checks label{display:flex;align-items:start;gap:9px;font-size:13px;color:var(--text)}input[type=checkbox]{accent-color:var(--accent);margin-top:4px}
+.row{display:flex;gap:10px;margin-top:18px}button{border:1px solid var(--line);border-radius:7px;font:600 14px system-ui;cursor:pointer;padding:12px 16px;color:var(--text);background:#243342;min-height:44px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#08241c;flex:1}button:disabled{opacity:.42;cursor:not-allowed}
+.status{background:#101820;border:1px solid var(--line);padding:13px;border-radius:8px;min-height:60px;font-weight:600;overflow-wrap:anywhere}
+progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre{background:#101820;padding:12px;border:1px solid var(--line);border-radius:8px;min-height:235px;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Consolas,monospace;color:#d4e4f1;margin:10px 0 0}
+.note{font-size:13px;color:var(--muted);margin:8px 0 0}.warning{color:var(--danger)}.bar{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;white-space:nowrap} [hidden]{display:none!important}
+@media(max-width:730px){.grid{grid-template-columns:1fr}main{padding:16px}header{align-items:flex-start}h1{font-size:22px}}
+</style></head>
+<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v1.1</small></div><div class="bar">192.168.1.88:69</div></header>
+<div class="grid"><section class="panel"><h2>Połączenie i plik</h2>
+<form id="config">
+<label for="mode">Tryb</label><select name="mode" id="mode">
+<option value="1">Test LAN — bez transferu</option>
+<option value="2">Przywrócenie stock R21 2.4.27</option>
+<option value="3">RAM-only ELF — tylko żądanie ELF</option></select>
+<label for="iface">Karta Ethernet</label><select name="interface" id="iface" required><option value="">Wybierz kartę Ethernet</option></select>
+<label for="peer">Adres routera (puste = automatyczne RRQ)</label><input id="peer" name="peer" placeholder="np. 192.168.1.119" autocomplete="off">
+<p class="note">W ostatnim logu P5: 192.168.1.119. Automatyczny tryb działa wyłącznie na izolowanym LAN.</p>
+<div id="stock" hidden><label for="firmware">Oryginalny Cudy BIN / ZIP</label><input name="firmware" id="firmware" type="file" accept=".bin,.zip"></div>
+<p id="elf" class="note warning" hidden>ELF w paczce jest tylko do RAM. Fabryczny RESET żąda recovery.bin i nie otrzyma ELF.</p>
+<div class="checks"><label><input type="checkbox" name="isolated" value="yes" required>To mój P5, połączony bezpośrednio z wybraną kartą, odłączony od innych sieci.</label>
+<label id="confirm" hidden><input type="checkbox" name="consent" id="consent" value="yes"><span id="confirmText"></span></label></div>
+<div class="row"><button id="start" type="submit" class="primary">Uruchom</button><button type="button" id="stop" disabled>Zatrzymaj</button></div>
+<p id="problem" role="alert" class="note warning"></p></form></section>
+<section class="panel"><h2>Status sesji</h2><div class="status" id="status" role="status">Gotowy</div><progress id="progress" max="100" value="0"></progress><small id="bytes">0 B</small>
+<label for="logs">Dziennik zdarzeń</label><pre id="logs" aria-live="polite"></pre>
+<p class="note">Końcowy ACK potwierdza przesłanie pliku, nie podpis, flashowanie ani uruchomienie ELF. Log jest zapisywany obok programu.</p>
+</section></div></main>
+<script>
+const $=id=>document.getElementById(id);
+let busy=false,pending=false;
+function adjust(){
+ const mode=$("mode").value;
+ $("stock").hidden=mode!=="2";$("elf").hidden=mode!=="3";$("confirm").hidden=mode==="1";
+ $("firmware").required=mode==="2";$("consent").required=mode!=="1";
+ $("confirmText").textContent=mode==="2"?"Przywrócenie stock może usunąć ustawienia P5.":"Bootloader został skonfigurowany do żądania oryginalnej nazwy ELF.";
+ $("consent").checked=false;
+}
+$("mode").addEventListener("change",adjust);adjust();
+async function request(path,options){
+ const r=await fetch(path,options);const v=await r.json();if(!r.ok)throw Error(v.error||r.status);return v;
+}
+async function status(){
+ try{
+  const s=await request("status");
+  busy=s.Running;
+  $("start").disabled=busy||pending;$("stop").disabled=!busy;
+  $("status").textContent=s.Status||"Gotowy";
+  $("progress").value=s.Total>0?Math.min(100,100*s.Done/s.Total):0;
+  $("bytes").textContent=s.Done.toLocaleString("pl-PL")+" / "+s.Total.toLocaleString("pl-PL")+" B";
+  const logs=(s.Log||[]).join("\n");if($("logs").textContent!==logs){$("logs").textContent=logs;$("logs").scrollTop=$("logs").scrollHeight}
+ }catch(e){$("problem").textContent="Brak połączenia z lokalnym programem."}
+}
+(async()=>{
+ try{
+  const ns=await request("interfaces");
+  for(const n of ns){const o=document.createElement("option");o.value=n.Index;o.textContent=n.Name+" · "+n.Addresses;$("iface").append(o);}
+  const best=ns.filter(n=>n.Addresses.includes("192.168.1.88/"));
+  if(best.length===1)$("iface").value=best[0].Index;
+ }catch(e){$("problem").textContent="Nie można odczytać kart sieciowych: "+e.message}
+ await status();setInterval(status,700)
+})();
+$("config").addEventListener("submit",async e=>{
+ e.preventDefault();if(busy||pending)return;pending=true;$("problem").textContent="";$("start").disabled=true;
+ try{await request("start",{method:"POST",body:new FormData($("config"))});await status()}catch(e){$("problem").textContent=e.message}finally{pending=false;$("start").disabled=busy}
+});
+$("stop").addEventListener("click",async()=>{try{await request("stop",{method:"POST"});await status()}catch(e){$("problem").textContent=e.message}});
+</script></body></html>

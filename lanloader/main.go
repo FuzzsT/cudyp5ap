@@ -99,13 +99,13 @@ func observeNetconsole(ctx context.Context,peer net.IP,l *log.Logger){
    if ne,ok:=e.(net.Error);ok&&ne.Timeout(){continue}
    return
   }
-  if !from.IP.Equal(peer)||n==0{continue}
+  if !peerAllowed(peer,from.IP)||n==0{continue}
   // Deliberately do not send a reply or execute console commands.
   l.Printf("UDP 6666 od %s: %d B. Sama obecnosc pakietu nie potwierdza aktywnej konsoli.",from.IP,n)
  }
 }
 func run()error {
- fmt.Println("CUDY P5 LAN LOADER 1.0 | Windows | bez UART")
+ fmt.Println("CUDY P5 LAN LOADER 1.1 | Windows | bez UART")
  fmt.Println("1. Test LAN (RRQ + UDP 6666, bez wysylania)")
  fmt.Println("2. TFTP oryginalnego R21 2.4.27 jako recovery.bin")
  fmt.Println("3. TFTP RAM-only ELF (TYLKO gdy bootloader sam prosi o dokladna nazwe ELF)")
@@ -168,14 +168,14 @@ func run()error {
   e=observeRequests(session,c,events)
   l.Print("Koniec testu, firmware nie wyslano.")
  }else{
-  e=serve(session,c,peer,name,data,events)
+  e=serveWithPolicy(session,c,peer,name,data,events,mode=="3")
   if e==nil{
    l.Print("Koncowy ACK: transfer zakonczony. Akceptacja obrazu/boot ELF NIE zostaly potwierdzone.")
    l.Print("Nie odlaczaj zasilania routera. Sprawdz jego kontrolki i panel.")
   }
  }
- if e!=nil&&session.Err()==nil{return e}
+ if e!=nil&&session.Err()==nil{l.Printf("STOP: %v",e);return e}
  if e!=nil{l.Printf("Sesja zakonczona: %v",e)}
  return nil
 }
-func main(){if e:=run();e!=nil{fmt.Println("STOP:",e);os.Exit(1)}}
+func main(){var e error;if len(os.Args)>1&&os.Args[1]=="--gui"{e=runGUI()}else{e=run()};if e!=nil{fmt.Println("STOP:",e);os.Exit(1)}}
