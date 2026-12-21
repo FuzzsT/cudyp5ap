@@ -36,8 +36,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/17410580288/zip" -o loader.zip
-          echo '81100279d6d5a347123807208c29dd1ece6f1d50204e88aa98f816da79018706  loader.zip' | sha256sum -c
+          curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/17430393604/zip" -o loader.zip
+          echo 'e820ce6083deb4a9a13834c972e9d39840dfe8768e7c1acb258e78df74a16910  loader.zip' | sha256sum -c
           unzip -tq loader.zip
           unzip -q loader.zip -d bundle/01-Windows-LAN
       - name: Write instructions and file manifest
@@ -53,8 +53,11 @@ jobs:
           Żaden plik OpenWrt/ELF w tym pakiecie nie jest fabrycznym recovery.bin.
           Transfer TFTP i zgodność SHA-256 nie potwierdzają autoryzacji obrazu.
           
-          01-Windows-LAN: LAN Loader 1.1, test RRQ, TFTP oryginalnego firmware,
-          diagnostyka. Użyj odizolowanego przewodu LAN. Zobacz instrukcję programu.
+          01-Windows-LAN: LAN Loader 1.6, test RRQ, TFTP oryginalnego firmware,
+          diagnostyka, wybór pliku i automatyczny dobór trybu. Użyj odizolowanego LAN.
+          Uruchom START.cmd, rozpoznaj plik i uzbrój właściwy tryb przed RESET.
+          Test czeka na RRQ i nie wysyła firmware; tryb stock odpowiada na zgodne RRQ.
+          Panel Cudy w normalnym trybie: 192.168.10.1; recovery: P5 192.168.1.119.
           02-Stock-recovery: instrukcja pozyskania oryginalnego obrazu (nie dołączono
           własnościowego firmware). Tylko przywrócenie fabrycznego Cudy.
           03-OpenWrt-dual-slot: trzy obrazy skompilowane dla P5 stock layout.
@@ -88,8 +91,8 @@ jobs:
           cat > bundle/PROVENANCE.txt <<'EOF'
           OpenWrt and RAM web recovery: release p5-aio-go-v2.1.0-rc3
           https://github.com/FuzzsT/cudyp5ap/releases/tag/p5-aio-go-v2.1.0-rc3
-          Windows LAN Loader 1.1: run 50735229623 artifact 17410580288
-          https://github.com/FuzzsT/cudyp5ap/actions/runs/50735229623/artifacts/17410580288
+          Windows LAN Loader 1.6: run 50786401438 artifact 17430393604
+          https://github.com/FuzzsT/cudyp5ap/actions/runs/50786401438/artifacts/17430393604
           GPL SDK packaging audit: https://github.com/FuzzsT/cudyp5ap/actions/runs/50736128215
           Bundle only: no fresh firmware compile, no vendor image, no new first-install path.
           EOF
@@ -99,7 +102,7 @@ jobs:
           find bundle -type f -printf '%P (%s bytes)\n' | sort
       - uses: actions/upload-artifact@v4
         with:
-          name: Cudy-P5-LAN-Ready-Bundle-v1.2
+          name: Cudy-P5-LAN-Ready-Bundle-v1.3
           path: bundle/
           if-no-files-found: error
           retention-days: 30
