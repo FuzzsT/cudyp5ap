@@ -1,0 +1,105 @@
+name: P5 LAN-ready compatibility bundle
+on:
+  push:
+    branches: [p5-transition-audit]
+    paths: ['.github/workflows/p5-lan-ready-bundle.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Fetch and verify published stock-layout OpenWrt and RAM recovery images
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='https://github.com/FuzzsT/cudyp5ap/releases/download/p5-aio-go-v2.1.0-rc3'
+          root='bundle'
+          mkdir -p "$root/01-Windows-LAN" "$root/02-Stock-recovery" "$root/03-OpenWrt-dual-slot" "$root/04-Web-recovery-RAM-only"
+          fetch() {
+            local dest="$1" hash="$2"
+            curl --fail --location --retry 3 "$base/$(basename "$dest")" -o "$dest"
+            printf '%s  %s\n' "$hash" "$dest" | sha256sum -c
+          }
+          fetch "$root/03-OpenWrt-dual-slot/openwrt-qualcommax-ipq50xx-cudy_p5-initramfs-uImage.itb" 1e61fc9ff0946c4fb7028d233b866604ecd2693ede47bd18a6233ea2b6e0d313
+          fetch "$root/03-OpenWrt-dual-slot/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-factory.ubi" ff732b349e52b16a5fa62a0b0424895b6799a659965a33d8f5bd6f615724091d
+          fetch "$root/03-OpenWrt-dual-slot/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin" 83066ddbb380c06ae47eae5a5f2fe31c3660ca431e9247ee1f02a10cc8228aa9
+          fetch "$root/04-Web-recovery-RAM-only/p5-ramtest-NOT-FOR-FLASH.elf" 33ae4462747372d752131160b55a9c4ef18b713baf8ee2b2eb146ed737c9d480
+          fetch "$root/04-Web-recovery-RAM-only/Web-Recovery-RAM.zip" e89acf93fa3fc807c4d130ba121a9c287640f0c34566761bd2b9c58e436fa126
+          unzip -tq "$root/04-Web-recovery-RAM-only/Web-Recovery-RAM.zip"
+      - name: Verify and extract published Windows LAN Loader artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/17410580288/zip" -o loader.zip
+          echo '81100279d6d5a347123807208c29dd1ece6f1d50204e88aa98f816da79018706  loader.zip' | sha256sum -c
+          unzip -tq loader.zip
+          unzip -q loader.zip -d bundle/01-Windows-LAN
+      - name: Write instructions and file manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > bundle/START-HERE-PL.txt <<'EOF'
+          CUDY P5 EU V1.0 / R21 — LAN READY BUNDLE
+          =======================================
+          Pakiet dla 256 MiB RAM, 128 MiB NAND, fabryczny układ dwóch slotów.
+          
+          WAŻNE: nie ma potwierdzonego obrazu przejściowego stock -> OpenWrt bez UART.
+          Żaden plik OpenWrt/ELF w tym pakiecie nie jest fabrycznym recovery.bin.
+          Transfer TFTP i zgodność SHA-256 nie potwierdzają autoryzacji obrazu.
+          
+          01-Windows-LAN: LAN Loader 1.1, test RRQ, TFTP oryginalnego firmware,
+          diagnostyka. Użyj odizolowanego przewodu LAN. Zobacz instrukcję programu.
+          02-Stock-recovery: instrukcja pozyskania oryginalnego obrazu (nie dołączono
+          własnościowego firmware). Tylko przywrócenie fabrycznego Cudy.
+          03-OpenWrt-dual-slot: trzy obrazy skompilowane dla P5 stock layout.
+          Użyj wyłącznie po potwierdzeniu zgodnej ścieżki instalacji:
+          initramfs -> uruchomienie z RAM przez zgodny bootloader;
+          factory.ubi -> odpowiedni tryb istniejącego custom web recovery;
+          sysupgrade.bin -> zgodny działający OpenWrt (sysupgrade -T najpierw).
+          04-Web-recovery-RAM-only: ELF tylko do RAM, pierwsze uruchomienie
+          wymaga UART według instrukcji autora. NIE NAZYWAJ ELF recovery.bin.
+          
+          Dla fabrycznego R21 2.4.27 port SSH był zamknięty; router żądał tylko
+          recovery.bin. Błąd Invalid signature nie jest błędem serwera TFTP.
+          Przed flashowaniem potrzebny jest obraz pośredni Cudy lub udokumentowana
+          metoda pierwszej instalacji. Nie używaj layoutu ubootmod na stock NAND.
+          
+          Repozytorium i aktualny stan:
+          https://github.com/FuzzsT/cudyp5ap/blob/p5-transition-audit/docs/TRANSITION-STATUS.md
+          Instrukcja web recovery: https://github.com/MayorBug/ubootP5webui/blob/main/INSTALL.md
+          Uwaga: skład pakietu zweryfikowano w CI, urządzenia fizycznego nie testowano.
+          EOF
+          cat > bundle/02-Stock-recovery/POBIERZ-FABRYCZNE-FIRMWARE.txt <<'EOF'
+          Pobierz oryginalny firmware P5 1.0 wyłącznie z:
+          https://www.cudy.com/pages/download-center/p5-1-0
+          Wersja sprawdzana w analizach: R21 2.4.27.
+          SHA-256 ZIP: 785b2d6029e386fc67c8d523edd361003199be0d4beac76bce3abee63dbd5b6e
+          SHA-256 BIN: 4d5d440dbc1a8b86922422eede3cddf349ea11b52806e71cc2112a282f131b62
+          Jeśli plik nie odpowiada powyższym sumom, sprawdź wersję i źródło.
+          Użyj oryginalnego BIN bez modyfikacji w trybie Stock TFTP aplikacji.
+          To przywraca fabryczny system, NIE instaluje OpenWrt.
+          EOF
+          cat > bundle/PROVENANCE.txt <<'EOF'
+          OpenWrt and RAM web recovery: release p5-aio-go-v2.1.0-rc3
+          https://github.com/FuzzsT/cudyp5ap/releases/tag/p5-aio-go-v2.1.0-rc3
+          Windows LAN Loader 1.1: run 50735229623 artifact 17410580288
+          https://github.com/FuzzsT/cudyp5ap/actions/runs/50735229623/artifacts/17410580288
+          GPL SDK packaging audit: https://github.com/FuzzsT/cudyp5ap/actions/runs/50736128215
+          Bundle only: no fresh firmware compile, no vendor image, no new first-install path.
+          EOF
+          # Reject any misleading first-install aliases.
+          if find bundle -type f -iname 'recovery.bin' -o -type f -iname 'recovery-LuCI-ONLY.bin' | grep -q .; then echo 'Unexpected misleading recovery alias'; exit 1; fi
+          (cd bundle; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+          find bundle -type f -printf '%P (%s bytes)\n' | sort
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-LAN-Ready-Bundle-v1.2
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 30
