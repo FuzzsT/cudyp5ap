@@ -98,6 +98,7 @@ def sdk_report(path):
     config_packages=[]
     public_boot_sources=[]
     autoboot_evidence=[]
+    packaging_macros=[]
     terms=["mkimage","mkits","fwtool","append-metadata","fit","signature","sign-image","sysupgrade"]
     with tarfile.open(path,"r|gz") as archive:
         for i in archive:
@@ -120,6 +121,16 @@ def sdk_report(path):
                 counts={t:len(re.findall(re.escape(t),contents,re.I)) for t in terms}
                 counts={k:v for k,v in counts.items() if v}
                 if counts: selected.append({"path":n,"build_term_counts":counts})
+            if image_recipe or general_recipe:
+                # Locate the public Make definition used by R21. Summarize the
+                # packaging steps without extracting private material or image bytes.
+                for match in re.finditer(r"(?m)^\s*define\s+([^\n]+)\n([\s\S]*?)^\s*endef\b",contents):
+                    name=match.group(1).strip()
+                    if not re.search(r"Image/Sysupgrade/ubifs|Build/.+(?:fit|metadata|sysupgrade)",name,re.I): continue
+                    body=match.group(2)
+                    tags=sorted(set(t.lower() for t in re.findall(r"(?i)\b(?:mkimage|mkits(?:\.sh)?|mksquashfs|ubinize|mkfs\.ubifs|fwtool|sha256sum|openssl|usign|sign-image|signature|append-metadata|crc32|fit|sysupgrade|cat|dd)\b",body)))
+                    packaging_macros.append({"path":n,"macro":name,"line":contents.count("\n",0,match.start())+1,"public_tool_or_format_terms":tags,
+                        "mentions_signing":bool(re.search(r"\b(?:openssl|usign|sign-image|signature|sign_firmware)\b",body,re.I))})
             if image_recipe and re.search(r"\bR21\b",contents,re.I):
                 # Record public recipe directives, not any binary, key or signature value.
                 directives=[]
@@ -146,6 +157,7 @@ def sdk_report(path):
         "P5_firmware_related_packages":config_packages[:100],"public_upgrade_check_locations":upgrade_check_locations,
         "public_bootloader_source_paths_sample":public_boot_sources,
         "autoboot_public_call_sites":autoboot_evidence[:50],
+        "public_packaging_macros":packaging_macros[:100],
         "note":"Keyword and public source references establish only what is present in the scanned GPL distribution, not availability of an authorized signature or acceptance by stock recovery."}
 
 def selftest():
@@ -180,6 +192,7 @@ def main():
     print("Public verification references:",json.dumps(report["sdk"]["public_upgrade_check_locations"]))
     print("Public bootloader source candidate count:",len(report["sdk"]["public_bootloader_source_paths_sample"]))
     print("Public autoboot call sites:",json.dumps(report["sdk"]["autoboot_public_call_sites"]))
+    print("Public packaging macros:",json.dumps(report["sdk"]["public_packaging_macros"]))
 
 if __name__=="__main__":
     main()
