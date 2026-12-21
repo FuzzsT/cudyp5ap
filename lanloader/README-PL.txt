@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.1 - Windows portable x64/x86
+CUDY P5 LAN LOADER 1.2 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -6,7 +6,9 @@ Jesli brak uprawnien do dodania adresu, uruchom START.cmd jako administrator.
 
 1. Rozpakuj paczke; odlacz P5 od innych sieci, polacz PC z LAN routera.
 2. Zamknij Tftpd32/64 i inne serwery UDP 69.
-3. Uruchom START.cmd (lokalny panel WWW) lub START-CLI.cmd (menu tekstowe). Opcja 1 sprawdza RRQ i pasywnie nasluchuje UDP 6666.
+3. Uruchom START.cmd (lokalny panel WWW) lub START-CLI.cmd (menu tekstowe). Opcja 1 sprawdza RRQ wybranego P5 i pasywnie nasluchuje UDP 6666.
+   Konczy test po pierwszym poprawnym RRQ (PASS) albo po 90 s bez RRQ.
+   Nie wysyla zadnych danych ani polecen. PASS potwierdza lacznosc, nie podpis.
    Nie wysyla zadnych obrazow ani polecen. Pakiet UDP 6666 nie jest dowodem
    dostepnej konsoli; w fabrycznym U-Boot nie znaleziono Netconsole.
 4. Opcja 2 udostepnia sprawdzony oryginalny Cudy R21 2.4.27.
@@ -20,7 +22,7 @@ Jesli brak uprawnien do dodania adresu, uruchom START.cmd jako administrator.
 6. Wybierz numer fizycznej karty Ethernet. Wlacz odpowiedni tryb P5.
 7. Program loguje RRQ, postep, ACK koncowy, ewentualne odrzucenia. Log P5-LAN-*.log
    pozostaje przy aplikacji. Gdy widzisz ACK, poczekaj na wynik routera;
-   nie odlaczaj zasilania. UDP 69 nasluchuje do 8 minut lub konca transferu.
+   nie odlaczaj zasilania. Tryby transferu nasluchuja UDP 69 do 8 minut lub konca transferu.
 W przypadku problemu z zapora zezwol tylko aplikacji na lokalny ruch; nie wylaczaj calosci zapory.
 Fabryczny BIN pobierz z https://www.cudy.com/pages/download-center/p5-1-0
 NIE MA potwierdzonej instalacji custom firmware przez fabryczne RESET/TFTP bez UART.

@@ -15,11 +15,11 @@ progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre
 .note{font-size:13px;color:var(--muted);margin:8px 0 0}.warning{color:var(--danger)}.bar{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;white-space:nowrap} [hidden]{display:none!important}
 @media(max-width:730px){.grid{grid-template-columns:1fr}main{padding:16px}header{align-items:flex-start}h1{font-size:22px}}
 </style></head>
-<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v1.1</small></div><div class="bar">192.168.1.88:69</div></header>
+<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v1.2</small></div><div class="bar">192.168.1.88:69</div></header>
 <div class="grid"><section class="panel"><h2>Połączenie i plik</h2>
 <form id="config">
 <label for="mode">Tryb</label><select name="mode" id="mode">
-<option value="1">Test LAN — bez transferu</option>
+<option value="1">Test LAN — jeden RRQ / 90 s, bez transferu</option>
 <option value="2">Przywrócenie stock R21 2.4.27</option>
 <option value="3">RAM-only ELF — tylko żądanie ELF</option></select>
 <label for="iface">Karta Ethernet</label><select name="interface" id="iface" required><option value="">Wybierz kartę Ethernet</option></select>

@@ -59,6 +59,6 @@ jobs:
           (cd ../dist && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: Cudy-P5-LAN-Loader-v1.1-Windows
+          name: Cudy-P5-LAN-Loader-v1.2-Windows
           path: dist/
           if-no-files-found: error

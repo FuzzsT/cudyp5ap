@@ -81,18 +81,26 @@ func serveWithPolicy(ctx context.Context, listener *net.UDPConn, expected net.IP
 	}
 }
 
-func observeRequests(ctx context.Context,listener *net.UDPConn,events eventFunc)error{
-	defer listener.Close()
-	go func(){<-ctx.Done();listener.Close()}()
-	buf:=make([]byte,2048)
-	var last time.Time
-	for{
-		n,peer,e:=listener.ReadFromUDP(buf)
-		if e!=nil{if ctx.Err()!=nil{return ctx.Err()};return e}
-		name,ok:=parseRRQ(buf[:n])
-		if ok&&time.Since(last)>time.Second{
-			events(fmt.Sprintf("TEST RRQ od %s: %q — połączenie działa; NIE wysłano pliku",peer.IP,name),-1)
-			last=time.Now()
-		}
-	}
+// observeRequests is a passive single-result test. It sends no datagrams.
+func observeRequests(ctx context.Context, listener *net.UDPConn, expected net.IP, events eventFunc) error {
+ defer listener.Close()
+ go func(){<-ctx.Done();listener.Close()}()
+ buf:=make([]byte,2048)
+ for{
+  n,peer,e:=listener.ReadFromUDP(buf)
+  if e!=nil{if ctx.Err()!=nil{return ctx.Err()};return e}
+  if ctx.Err()!=nil{return ctx.Err()}
+  name,ok:=parseRRQ(buf[:n])
+  if !ok||!peerAllowed(expected,peer.IP){continue}
+  events(fmt.Sprintf("TEST LAN: PASS — RRQ od %s: %q; wysłano 0 B.",peer.IP,name),-1)
+  if name==stockName{
+   events("P5 żąda recovery.bin (fabryczny tryb RESET/TFTP). Test nie potwierdza akceptacji OpenWrt ani uruchomienia ELF.",-1)
+  }else if name==ramName{
+   events("P5 żąda nazwy ELF. Test nie potwierdza wykonania bootelf.",-1)
+  }else{
+   events("P5 żąda innej nazwy pliku. Zapisano ją w logu; nie wysłano firmware.",-1)
+  }
+  events("TEST LAN: PASS — zakończono nasłuch, firmware nie wysłano.",-1)
+  return nil
+ }
 }

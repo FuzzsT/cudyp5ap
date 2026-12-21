@@ -69,7 +69,7 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
  a.mu.Lock()
  if a.state.Running{a.mu.Unlock();return fmt.Errorf("Sesja już działa")}
  if a.parent.Err()!=nil{a.mu.Unlock();return fmt.Errorf("Program jest zamykany")}
- ctx,cancel:=context.WithTimeout(a.parent,8*time.Minute)
+ ctx,cancel:=context.WithTimeout(a.parent,sessionDuration(mode))
  a.cancel=cancel
  a.state=guiStatus{Running:true,Status:"Konfiguruję kartę Ethernet...",Mode:mode,Total:len(data),Log:[]string{}}
  a.wg.Add(1)
@@ -97,13 +97,18 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
   target:="automatyczny adres P5, tylko odizolowana sieć"
   if peer!=nil{target=peer.String()}
   report("GOTOWE "+addrPC+":69; "+target+". Włącz odpowiedni tryb P5.",0)
-  if mode=="1"{e=observeRequests(ctx,listener,report)}else{e=serveWithPolicy(ctx,listener,peer,name,data,report,mode=="3")}
+  if mode=="1"{e=observeRequests(ctx,listener,peer,report)}else{e=serveWithPolicy(ctx,listener,peer,name,data,report,mode=="3")}
   if e==errStockRecoveryRequested{
    report("ZABLOKOWANE: P5 żąda recovery.bin. Fabryczny tryb nie zażądał ELF. Nic nie wysłano.",-1)
    return
   }
   if e!=nil&&ctx.Err()==nil{report("STOP: "+e.Error(),-1);return}
-  if ctx.Err()!=nil{report("Sesja zakończona/anulowana. Sprawdź log.",-1);return}
+  if ctx.Err()!=nil{
+   if mode=="1"&&ctx.Err()==context.DeadlineExceeded{report("TEST LAN: BRAK RRQ w czasie 90 s; firmware nie wysłano.",-1)
+   }else if mode=="1"{report("TEST LAN: anulowano; firmware nie wysłano.",-1)
+   }else{report("Sesja zakończona/anulowana. Sprawdź log.",-1)}
+   return
+  }
   if mode!="1"{report("ACK końcowy: transfer zakończony. Instalacja lub BOOT ELF niepotwierdzone; nie odłączaj zasilania P5.",len(data))}
  }()
  return nil
@@ -181,7 +186,7 @@ func runGUI()error{
  a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet."}}
  srv:=&http.Server{Handler:a.handler(prefix,origin),ReadHeaderTimeout:5*time.Second,ReadTimeout:2*time.Minute,WriteTimeout:2*time.Minute,MaxHeaderBytes:32768}
  url:=origin+prefix
- fmt.Println("Cudy P5 LAN Loader 1.1 — panel lokalny:",url)
+ fmt.Println("Cudy P5 LAN Loader 1.2 — panel lokalny:",url)
  fmt.Println("Zamknij program przez Ctrl+C po zatrzymaniu TFTP.")
  if runtime.GOOS=="windows"{_ = exec.Command("rundll32","url.dll,FileProtocolHandler",url).Start()}else{_ = exec.Command("xdg-open",url).Start()}
  go func(){<-ctx.Done();a.stop();shutdown,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();_ = srv.Shutdown(shutdown)}()

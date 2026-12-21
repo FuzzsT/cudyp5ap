@@ -31,6 +31,11 @@ const ramSize=428652
 const maxTFTPImage=65535*512-1
 const addrPC="192.168.1.88"
 
+func sessionDuration(mode string) time.Duration {
+ if mode=="1"{return 90*time.Second}
+ return 8*time.Minute
+}
+
 func digest(b []byte) string { s:=sha256.Sum256(b);return hex.EncodeToString(s[:]) }
 
 func peerAddress(s string)(net.IP,error){
@@ -105,8 +110,8 @@ func observeNetconsole(ctx context.Context,peer net.IP,l *log.Logger){
  }
 }
 func run()error {
- fmt.Println("CUDY P5 LAN LOADER 1.1 | Windows | bez UART")
- fmt.Println("1. Test LAN (RRQ + UDP 6666, bez wysylania)")
+ fmt.Println("CUDY P5 LAN LOADER 1.2 | Windows | bez UART")
+ fmt.Println("1. Test LAN (1 poprawne RRQ, do 90 s, bez wysylania)")
  fmt.Println("2. TFTP oryginalnego R21 2.4.27 jako recovery.bin")
  fmt.Println("3. TFTP RAM-only ELF (TYLKO gdy bootloader sam prosi o dokladna nazwe ELF)")
  fmt.Println("0. Wyjscie")
@@ -148,7 +153,7 @@ func run()error {
  cleanup,e:=prepareIP(index);if e!=nil{return e}
  defer func(){if e:=cleanup();e!=nil{l.Printf("Sprawdz ustawienia karty: %v",e)}else{l.Print("Przywrocono ustawienia dodane przez program.")}}()
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt);defer stop()
- session,cancel:=context.WithTimeout(ctx,8*time.Minute);defer cancel()
+ session,cancel:=context.WithTimeout(ctx,sessionDuration(mode));defer cancel()
  var wg sync.WaitGroup
  wg.Add(1)
  go func(){defer wg.Done();observeNetconsole(session,peer,l)}()
@@ -165,8 +170,8 @@ func run()error {
   }
  }
  if mode=="1"{
-  e=observeRequests(session,c,events)
-  l.Print("Koniec testu, firmware nie wyslano.")
+  e=observeRequests(session,c,peer,events)
+  if errors.Is(e,context.DeadlineExceeded){l.Print("TEST LAN: BRAK RRQ w czasie 90 s; firmware nie wyslano.")}else if errors.Is(e,context.Canceled){l.Print("TEST LAN: anulowano; firmware nie wyslano.")}
  }else{
   e=serveWithPolicy(session,c,peer,name,data,events,mode=="3")
   if e==nil{
