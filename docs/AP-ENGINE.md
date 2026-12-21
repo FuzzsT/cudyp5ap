@@ -27,4 +27,6 @@ The [Windows AP planner](../update/README.md) implements input validation and a 
 
 The experimental LuCI view displays configured LAN DHCP/RA/NDP settings, checks the standard board and a syntactically valid static IPv4 management address, and stages only the five LAN DHCP configuration options after confirmation. It refuses to stage when UCI has pending changes and does nothing if the options already match. Use the standard timed Save & Apply, keep a configuration backup and test upstream leases, gateway reachability, Wi-Fi and management access on the actual device. The view does not detect IP conflicts, verify live DHCP/RA traffic, change WAN mapping, or prove physical AP operation. It is not a first-install or recovery tool.
 
-Local regression: `node recovery/test-ap.cjs` (mocked LuCI dependencies; no router hardware).
+The separate LAN runtime card reads `network.interface.lan status` from netifd. It reports whether the local interface is UP with the expected bridge and at least one configured IPv4 address, and can refresh without staging settings. Unavailable RPC is reported as unknown, not as success. The snapshot is compared with the configuration loaded by the view; it is not an end-to-end network or DHCP probe. The AP ACL adds access to that single read-only method only, with no new write permissions.
+
+Local regression: `node recovery/test-ap.cjs` (mocked LuCI/ubus dependencies; no router hardware).

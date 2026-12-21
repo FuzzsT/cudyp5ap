@@ -12,6 +12,11 @@
   "p5-ap-config": {
     "description": "Read the LAN configuration and stage only DHCP options for P5 Access Point",
     "read": {
+      "ubus": {
+        "network.interface.lan": [
+          "status"
+        ]
+      },
       "uci": [
         "network",
         "dhcp"

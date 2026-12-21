@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/p5-ap-health-check.yml'
       - 'overlay/www/luci-static/resources/view/network/p5-ap.js'
+      - 'overlay/usr/share/rpcd/acl.d/p5-aio.json'
       - 'recovery/test-ap.cjs'
       - 'docs/AP-ENGINE.md'
   workflow_dispatch:
@@ -18,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Validate AP view syntax and mocked UCI behaviour
+      - name: Validate AP view, read-only RPC and mocked UCI behaviour
         run: |
           set -euo pipefail
           node --check overlay/www/luci-static/resources/view/network/p5-ap.js
@@ -27,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p bundle
-          cp --parents overlay/www/luci-static/resources/view/network/p5-ap.js docs/AP-ENGINE.md recovery/test-ap.cjs bundle/
+          cp --parents overlay/www/luci-static/resources/view/network/p5-ap.js overlay/usr/share/rpcd/acl.d/p5-aio.json docs/AP-ENGINE.md recovery/test-ap.cjs bundle/
           cp test-results.txt bundle/
           printf '%s\n' 'AP view replacement for an existing compatible OpenWrt build with P5 LuCI integration.' 'Source overlay only, no firmware, no recovery or bootloader, no hardware validation.' > bundle/README.txt
           printf 'Source commit: %s\n' "$GITHUB_SHA" > bundle/PROVENANCE.txt
