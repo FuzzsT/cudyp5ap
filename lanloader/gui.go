@@ -299,7 +299,7 @@ func runGUI()error{
  a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet.",Phase:"idle"}}
  srv:=&http.Server{Handler:a.handler(prefix,origin),ReadHeaderTimeout:5*time.Second,ReadTimeout:2*time.Minute,WriteTimeout:2*time.Minute,MaxHeaderBytes:32768}
  url:=origin+prefix
- fmt.Println("Cudy P5 LAN Loader 2.0 — panel lokalny:",url)
+ fmt.Println("Cudy P5 LAN Loader 2.1 — panel lokalny:",url)
  fmt.Println("Zamknij program przez Ctrl+C po zatrzymaniu TFTP.")
  if runtime.GOOS=="windows"{_ = exec.Command("rundll32","url.dll,FileProtocolHandler",url).Start()}else{_ = exec.Command("xdg-open",url).Start()}
  go func(){<-ctx.Done();a.stop();shutdown,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();_ = srv.Shutdown(shutdown)}()

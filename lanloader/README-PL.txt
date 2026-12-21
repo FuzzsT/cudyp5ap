@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 2.0 - Windows portable x64/x86
+CUDY P5 LAN LOADER 2.1 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -60,3 +60,13 @@ v1.9: po końcowym ACK program zachowuje na 120 s lokalny adres i nasłuch UDP 6
 
 
 v2.0: SPRAWDŹ PANEL WWW (tryb 7) działa bez pliku i TFTP, wyłącznie na odizolowanej karcie Ethernet. Sprawdza HTTP (GET /, bez logowania, proxy i przekierowań) i dostępność TCP 443 na 192.168.10.1, 192.168.1.1 oraz 192.168.1.119. W razie potrzeby dodaje 192.168.10.88/24 lub 192.168.1.88/24 na wybranym LAN, bez zmiany bramy/DNS, usuwa tylko własny wpis; konflikt podsieci powoduje pominięcie testu. W GUI domyślnie zaznaczony jest odczytowy test po 120 s monitorowania ACK; można odznaczyć. Próba nie następuje w przypadku anulowania monitora. Odpowiedź HTTP i wzmianki Cudy/LuCI/recovery nie potwierdzają wersji firmware, instalacji, ani podpisu. TCP 443 oznacza tylko otwarty port; nie omijamy TLS. Panel nie jest automatycznie otwierany, żaden obraz nie jest ponownie wysyłany. W razie braku odpowiedzi możesz wybrać tryb 7 ponownie po restarcie i sprawdzić kontrolki urządzenia.
+
+v2.1: Monitor integralności TFTP. Tryb 2 (oryginalny R21) uruchamia audyt automatycznie.
+Dziennik pokazuje wejściowy SHA256/CRC32, liczbę potwierdzonych bajtów i bloków,
+liczbę wysłanych datagramów, ponowienia i czas. Końcowy SHA256/CRC32 jest liczony
+z lokalnych payloadów, które otrzymały odpowiadający ACK, bez podwójnego liczenia
+retransmisji. Stan ZGODNY potwierdza zgodność lokalnego strumienia z plikiem,
+nie odczyt NAND, nie podpis i nie wynik instalacji. NIEPELNY oznacza przerwanie.
+KOPIUJ-RAPORT.cmd uwzględnia podsumowanie audytu. Stock R21 2.4.27: CRC32 52eab16b;
+SHA256 4d5d440dbc1a8b86922422eede3cddf349ea11b52806e71cc2112a282f131b62.
+Audyt nie zmienia firmware i nie odtwarza podpisu producenta.

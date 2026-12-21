@@ -19,6 +19,8 @@ type logReport struct{
  ELFWaiting,PostAckEarly,PostAckStock,PostAckELF,PostAckOther int
  MonitorSummaries int
  PanelSummary string
+ TransferAudit string
+ TransferStart string
  Selected string
 }
 
@@ -43,6 +45,8 @@ func scanLog(reader io.Reader)(logReport,error){
   line:=strings.ToLower(s.Text())
   if i:=strings.Index(line,"wybrano ");i>=0{r.Selected=s.Text()[i:]}
   if i:=strings.Index(line,"test panelu ");i>=0&&(strings.Contains(line,"odpowiedzi http:")||strings.Contains(line,"otwarte tcp 443:")){r.PanelSummary=s.Text()[i:]}
+  if i:=strings.Index(line,"audyt tftp start");i>=0{r.TransferStart=s.Text()[i:]}
+  for _,status:=range []string{"zgodny","niepelny","roznica"}{if i:=strings.Index(line,"audyt tftp "+status);i>=0{r.TransferAudit=s.Text()[i:]}}
   name:=requestedName(line)
   if name!=""{
    switch name{case stockName:r.StockRRQ++;case strings.ToLower(ramName):r.ELFRRQ++;default:r.OtherRRQ++}
@@ -72,6 +76,8 @@ func renderLogReport(r logReport)string{
  var b strings.Builder
  if r.Selected!=""{fmt.Fprintln(&b,r.Selected)}
  if r.PanelSummary!=""{fmt.Fprintln(&b,r.PanelSummary)}
+ if r.TransferStart!=""{fmt.Fprintln(&b,r.TransferStart)}
+ if r.TransferAudit!=""{fmt.Fprintln(&b,r.TransferAudit)}
  fmt.Fprintf(&b,"Linie: %d | RRQ recovery.bin: %d | RRQ ELF: %d | inne RRQ: %d\n",r.Lines,r.StockRRQ,r.ELFRRQ,r.OtherRRQ)
  fmt.Fprintf(&b,"Zablokowany ELF: %d | koncowy ACK: %d | wzmianki Invalid signature: %d | brak RRQ: %d | odebrane UDP 6666: %d | komunikaty STOP/ERROR: %d\n",r.Blocked,r.Ack,r.SignatureMention,r.NoRRQ,r.UDP6666,r.Errors)
  if r.Blocked>0{b.WriteString("WYNIK: P5 zada recovery.bin; proba ELF zostala zatrzymana.\n")}
@@ -98,7 +104,7 @@ func runLogReport(args []string)error{
  if len(args)==1{dir=args[0]}
  entries,e:=os.ReadDir(dir);if e!=nil{return e}
  var out strings.Builder
- out.WriteString("CUDY P5 LAN LOADER 2.0 — RAPORT LOKALNY\n")
+ out.WriteString("CUDY P5 LAN LOADER 2.1 — RAPORT LOKALNY\n")
  out.WriteString("Raport rozpoznaje komunikaty programu. Nie weryfikuje bootloadera ani podpisu.\n\n")
  count:=0
  for _,entry:=range entries{
