@@ -1,0 +1,58 @@
+name: P5 AP Edition migration kit
+on:
+  push:
+    branches: ['migration/p5-ap-edition']
+    paths: ['migration/**', '.github/workflows/p5-ap-migration.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned successful CI artifacts and verify archive digests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir intake
+          fetch() {
+            local name="$1" id="$2" digest="$3"
+            curl --fail --location --silent --show-error --retry 3 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Accept: application/vnd.github+json' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" \
+              -o "intake/$name.zip"
+            echo "$digest  intake/$name.zip" | sha256sum -c -
+            mkdir "intake/$name"
+            unzip -q "intake/$name.zip" -d "intake/$name"
+          }
+          fetch diagnostic 17465817226 8bea3b24fd2ff92f04e566a35f876d657e8395c3d7206982f699a3b5c8d21662
+          fetch ram 17463338293 50d55f18b3a9157b1fc5b5e4fdf146eccbec8fe942325f67e12a77d4ba57ff1b
+          fetch openwrt 17390228516 0ca55c1b8be1a3ce2d2dded378e784ecd1c4cabdbc8d6882d6084728f6dc48c1
+          (cd intake/ram && sha256sum -c SHA256SUMS)
+          (cd intake/openwrt && sha256sum -c SHA256SUMS)
+      - name: Assemble migration kit and validate identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 migration/package.py
+          cd output
+          sha256sum -c SHA256SUMS
+          test "$(find . -iname 'recovery.bin' -o -iname '*.mbn' -o -iname '*.ubi' | wc -l)" -eq 0
+          test "$(find . -iname '*.bin' | wc -l)" -eq 1
+          test "$(find . -iname '*.itb' | wc -l)" -eq 1
+          test "$(find . -iname '*.elf' | wc -l)" -eq 1
+          cat SOURCE-ARTIFACTS.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-EU-V1-AP-Edition-Migration-Kit-EXPERIMENTAL
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
