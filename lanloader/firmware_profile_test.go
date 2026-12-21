@@ -101,3 +101,11 @@ func TestOpenWrtRouteGUIRejectsChangedHash(t *testing.T){
  status,body=uploadForTest(t,server.URL,"/secret/start","sysupgrade.bin",bytes.NewReader(b),fields)
  if status!=400||app.snapshot().Running{t.Fatal(status,string(body))}
 }
+func TestProfileExactUserRC3Fixture(t *testing.T){
+ path:=os.Getenv("P5_TEST_SYSUPGRADE");if path==""{t.Skip("no real RC3 sysupgrade fixture")}
+ i,e:=inspectImage(path)
+ if e!=nil||i.SHA256!="83066ddbb380c06ae47eae5a5f2fe31c3660ca431e9247ee1f02a10cc8228aa9"||i.Size!=16466179||i.Route!="openwrt"||i.Format!="tar"{t.Fatalf("RC3 profile: %+v / %v",i,e)}
+ g,e:=inspectGUIUpload(path,".bin")
+ if e!=nil||g.SuggestedMode!="9"||g.ManualCandidate{t.Fatalf("RC3 GUI route: %+v / %v",g,e)}
+ if _,_,e=readManualRecovery(path);e==nil{t.Fatal("RC3 misrouted to factory TFTP")}
+}

@@ -50,11 +50,13 @@ jobs:
           mkdir -p dist/RAM-ONLY
           curl -fLsS --retry 3 'https://github.com/FuzzsT/cudyp5ap/releases/download/p5-aio-go-v2.1.0-rc3/p5-ramtest-NOT-FOR-FLASH.elf' -o dist/RAM-ONLY/p5-ramtest-NOT-FOR-FLASH.elf
           echo '33ae4462747372d752131160b55a9c4ef18b713baf8ee2b2eb146ed737c9d480  dist/RAM-ONLY/p5-ramtest-NOT-FOR-FLASH.elf' | sha256sum -c
+          curl -fLsS --retry 3 'https://github.com/FuzzsT/cudyp5ap/releases/download/p5-aio-go-v2.1.0-rc3/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin' -o "$RUNNER_TEMP/p5-rc3.bin"
+          echo "83066ddbb380c06ae47eae5a5f2fe31c3660ca431e9247ee1f02a10cc8228aa9  $RUNNER_TEMP/p5-rc3.bin" | sha256sum -c
       - name: Loopback tests using actual stock and ELF bytes, compile portable EXEs
         working-directory: lanloader
         run: |
           set -euo pipefail
-          P5_TEST_R21="$RUNNER_TEMP/r21.zip" P5_TEST_ELF="$GITHUB_WORKSPACE/dist/RAM-ONLY/p5-ramtest-NOT-FOR-FLASH.elf" go test -v ./...
+          P5_TEST_SYSUPGRADE="$RUNNER_TEMP/p5-rc3.bin" P5_TEST_R21="$RUNNER_TEMP/r21.zip" P5_TEST_ELF="$GITHUB_WORKSPACE/dist/RAM-ONLY/p5-ramtest-NOT-FOR-FLASH.elf" go test -v ./...
           go vet ./...
           node gui-policy-test.cjs
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../dist/P5-LAN-LOADER-x64.exe .
