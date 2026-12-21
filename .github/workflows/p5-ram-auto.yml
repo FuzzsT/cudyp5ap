@@ -1,7 +1,7 @@
-name: P5 RAM Auto Windows
+name: P5 LAN Auto Windows
 on:
   push:
-    branches: [release/p5-ram-auto-1]
+    branches: [release/p5-lan-auto-1]
     paths: ['ramauto/**', '.github/workflows/p5-ram-auto.yml']
 permissions:
   contents: write
@@ -24,22 +24,22 @@ jobs:
           $file = 'p5-ramtest-NOT-FOR-FLASH.elf'
           curl.exe -fL --retry 3 -o $file "https://github.com/MayorBug/ubootP5webui/releases/download/p5-47195808246-1/$file"
           if ((Get-FileHash $file).Hash -ne '56ff7582a0c47807115b62d92aa84dcd170c19b470b1e93d2fbadd09e7e00523') { throw 'ELF SHA mismatch' }
-          'go.mod','address_windows.go','network.go','uart_windows.go','tftp.go' | ForEach-Object { Copy-Item "../goapp/$_" . }
+          'go.mod','address_windows.go','network.go','tftp.go' | ForEach-Object { Copy-Item "../goapp/$_" . }
           (Get-Content address_windows.go -Raw).Replace('START-ADMIN.cmd','EXE jako administrator') | Set-Content address_windows.go
           gofmt -w main.go main_test.go
           go test -v .
           if ($LASTEXITCODE) { throw 'Tests failed' }
-          go build -trimpath -ldflags="-s -w" -o P5-RAM-Auto.exe .
+          go build -trimpath -ldflags="-s -w" -o P5-LAN-Auto.exe .
           if ($LASTEXITCODE) { throw 'Build failed' }
-          $hash = (Get-FileHash P5-RAM-Auto.exe).Hash
+          $hash = (Get-FileHash P5-LAN-Auto.exe).Hash
           Write-Host "SHA256 $hash"
-          "Windows x64, eksperymentalny EXE bez podpisu. SHA256 $hash. Podlacz wlaczony P5 EU V1.0 przez izolowany LAN i UART 115200. Zamknij Tftpd i terminal. Uruchom jako administrator, potwierdz P5 i zrestartuj zasilanie bez RESET. Tylko RAM. Brak testu sprzetowego. ELF i zrodla https://github.com/MayorBug/ubootP5webui/releases/tag/p5-47195808246-1" | Set-Content notes.txt
+          "Windows x64, eksperymentalny EXE bez podpisu. SHA256 $hash. LAN bez UART. Uruchom jako administrator na izolowanym LAN i zamknij Tftpd. Test HTTP i TFTP. Fabryczny RESET z recovery.bin nie uruchomi ELF. Wysylka wylacznie na jawne zadanie pliku ELF z 192.168.1.1. Brak testu sprzetowego. ELF i zrodla https://github.com/MayorBug/ubootP5webui/releases/tag/p5-47195808246-1" | Set-Content notes.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: P5-RAM-Auto
-          path: ramauto/P5-RAM-Auto.exe
+          name: P5-LAN-Auto
+          path: ramauto/P5-LAN-Auto.exe
       - name: Publish prerelease
         working-directory: ramauto
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create p5-ram-auto-v1.0.0-rc1 P5-RAM-Auto.exe --target "$env:GITHUB_SHA" --prerelease --title "P5 RAM Auto 1.0 RC1 | Windows x64" --notes-file notes.txt
+        run: gh release create p5-lan-auto-v1.0.0-rc2 P5-LAN-Auto.exe --target "$env:GITHUB_SHA" --prerelease --title "P5 LAN Auto 1.0 RC2 | Windows x64" --notes-file notes.txt
