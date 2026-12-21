@@ -1,0 +1,72 @@
+name: Build Cudy P5 LAN Loader
+on:
+  push:
+    branches: [p5-lan-loader]
+    paths: ['lanloader/**', '.github/workflows/p5-lan-loader.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows_test:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Windows x64/x86 protocol and IP Helper tests
+        working-directory: lanloader
+        shell: pwsh
+        run: |
+          $tokens = $null; $parseErrors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'SEND-OPENWRT.ps1'),[ref]$tokens,[ref]$parseErrors)
+          if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
+          $env:P5_TEST_IP_HELPER = '1'
+          foreach ($arch in 'amd64','386') {
+            $env:GOARCH = $arch
+            go test -v ./...
+            if ($LASTEXITCODE) { throw "Go Windows $arch test failure" }
+          }
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Fetch pinned original R21 and previously compiled RAM-only ELF
+        run: |
+          set -euo pipefail
+          curl -fLsS --retry 3 'https://www.cudy.com/cdn/shop/files/P5-R21-2.4.27-20260303-183038-sysupgrade.zip?v=8393908796286737834' -o "$RUNNER_TEMP/r21.zip"
+          echo "785b2d6029e386fc67c8d523edd361003199be0d4beac76bce3abee63dbd5b6e  $RUNNER_TEMP/r21.zip" | sha256sum -c
+          mkdir -p dist/RAM-ONLY
+          curl -fLsS --retry 3 'https://github.com/FuzzsT/cudyp5ap/releases/download/p5-aio-go-v2.1.0-rc3/p5-ramtest-NOT-FOR-FLASH.elf' -o dist/RAM-ONLY/p5-ramtest-NOT-FOR-FLASH.elf
+          echo '33ae4462747372d752131160b55a9c4ef18b713baf8ee2b2eb146ed737c9d480  dist/RAM-ONLY/p5-ramtest-NOT-FOR-FLASH.elf' | sha256sum -c
+          curl -fLsS --retry 3 'https://github.com/FuzzsT/cudyp5ap/releases/download/p5-aio-go-v2.1.0-rc3/openwrt-qualcommax-ipq50xx-cudy_p5-squashfs-sysupgrade.bin' -o "$RUNNER_TEMP/p5-rc3.bin"
+          echo "83066ddbb380c06ae47eae5a5f2fe31c3660ca431e9247ee1f02a10cc8228aa9  $RUNNER_TEMP/p5-rc3.bin" | sha256sum -c
+      - name: Loopback tests using actual stock and ELF bytes, compile portable EXEs
+        working-directory: lanloader
+        run: |
+          set -euo pipefail
+          P5_TEST_SYSUPGRADE="$RUNNER_TEMP/p5-rc3.bin" P5_TEST_R21="$RUNNER_TEMP/r21.zip" P5_TEST_ELF="$GITHUB_WORKSPACE/dist/RAM-ONLY/p5-ramtest-NOT-FOR-FLASH.elf" go test -v ./...
+          go vet ./...
+          node gui-policy-test.cjs
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../dist/P5-LAN-LOADER-x64.exe .
+          CGO_ENABLED=0 GOOS=windows GOARCH=386 go build -trimpath -ldflags '-s -w' -o ../dist/P5-LAN-LOADER-x86.exe .
+          cp START.cmd START-CLI.cmd ANALIZUJ-LOGI.cmd KOPIUJ-RAPORT.cmd SPRAWDZ-BIN.cmd SEND-OPENWRT.cmd SEND-OPENWRT.ps1 README-PL.txt ../dist/
+          cp ../docs/P5-TRANSITION-EVIDENCE.md ../dist/
+          (cd ../dist && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-LAN-Loader-v2.3-Windows
+          path: dist/
+          if-no-files-found: error
+

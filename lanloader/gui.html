@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cudy P5 LAN Loader</title>
+<style>
+:root{color-scheme:dark;--bg:#10151d;--panel:#19222e;--line:#344151;--muted:#a3b4c6;--accent:#50c9ad;--text:#eef3f8;--danger:#ffac91}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{width:min(1020px,100%);margin:0 auto;padding:28px 20px}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;gap:14px}h1{font-size:25px;margin:0;font-weight:650;letter-spacing:-.4px}small,.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}h2{font-size:16px;margin:0 0 16px}
+label{display:block;color:var(--muted);font-size:13px;font-weight:550;margin:12px 0 6px}
+select,input:not([type=checkbox]){background:#101820;border:1px solid var(--line);color:var(--text);border-radius:7px;min-height:42px;width:100%;padding:9px 10px;font:inherit}
+input[type=file]{padding:7px}.checks label{display:flex;align-items:start;gap:9px;font-size:13px;color:var(--text)}input[type=checkbox]{accent-color:var(--accent);margin-top:4px}
+.row{display:flex;gap:10px;margin-top:18px}button{border:1px solid var(--line);border-radius:7px;font:600 14px system-ui;cursor:pointer;padding:12px 16px;color:var(--text);background:#243342;min-height:44px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#08241c;flex:1}button:disabled{opacity:.42;cursor:not-allowed}
+.status{background:#101820;border:1px solid var(--line);padding:13px;border-radius:8px;min-height:60px;font-weight:600;overflow-wrap:anywhere}
+progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre{background:#101820;padding:12px;border:1px solid var(--line);border-radius:8px;min-height:235px;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Consolas,monospace;color:#d4e4f1;margin:10px 0 0}
+.note{font-size:13px;color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere}.warning{color:var(--danger)}.bar{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;white-space:nowrap} [hidden]{display:none!important}
+@media(max-width:730px){.grid{grid-template-columns:1fr}main{padding:16px}header{align-items:flex-start}h1{font-size:22px}}
+</style></head>
+<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v2.3</small></div><div class="bar">192.168.1.88:69</div></header><p class="note">Panel fabryczny Cudy: <strong>192.168.10.1</strong> (normalny tryb pracy). TFTP: 192.168.1.88 → P5 192.168.1.119. Nie zamieniaj tych adresów. Analiza pliku bez transferu: SPRAWDZ-BIN.cmd.</p>
+<div class="grid"><section class="panel"><h2>Połączenie i plik</h2>
+<form id="config">
+<label for="mode">Tryb</label><select name="mode" id="mode" required>
+<option value="" selected disabled>Wybierz plik do transferu lub jawnie Test LAN</option>
+<option value="1">Test LAN — jeden RRQ / 90 s, bez transferu</option>
+<option value="2">TFTP recovery.bin — oryginalny R21 2.4.27</option>
+<option value="3">RAM-only ELF — wybierz plik lub użyj z paczki</option>
+<option value="6">Własny recovery.bin — ręczny transfer BIN</option>
+<option value="8">AUTO RRQ — oryginalny stock + RAM-only ELF</option>
+<option value="9">OpenWrt P5 — sprawdź panel / przygotuj instalację LuCI</option>
+<option value="7">Sprawdź panel WWW — bez TFTP</option></select>
+<label for="iface">Karta Ethernet</label><select name="interface" id="iface" required><option value="">Wybierz kartę Ethernet</option></select>
+<label for="peer">Adres routera (puste = automatyczne RRQ)</label><input id="peer" name="peer" placeholder="np. 192.168.1.119" autocomplete="off">
+<p class="note">W ostatnim logu P5: 192.168.1.119. Automatyczny tryb działa wyłącznie na izolowanym LAN.</p>
+<div id="image"><label for="firmware">Wybierz BIN / ZIP / ELF / ITB / UBI</label><input name="firmware" id="firmware" type="file" accept=".bin,.zip,.elf,.itb,.ubi,.mbn,.fip"><div class="row"><button id="inspect" type="button" disabled>Rozpoznaj ponownie</button><button id="clearImage" type="button" disabled>Wyczyść plik</button></div><div class="row"><button id="exportStock" type="button" disabled>Eksportuj stock recovery.bin (Tftpd64)</button></div><p id="imageResult" class="note" role="status"></p>
+<div id="shaPanel" hidden>
+<label for="actualSHA">Automatyczny SHA-256 obrazu (BIN wewnątrz ZIP, jeśli dotyczy)</label>
+<input id="actualSHA" readonly aria-label="Obliczony SHA-256"><div class="row"><button id="copySHA" type="button">Kopiuj SHA-256</button></div>
+<label for="expectedSHA">SHA-256 z niezależnego źródła (opcjonalny; wymagany dla nowego FIT R21)</label>
+<input id="expectedSHA" name="expectedSHA" placeholder="Wklej SHA-256 lub wiersz SHA256SUMS" autocomplete="off">
+<p id="shaStatus" role="status" class="note"></p>
+</div></div>
+<p id="openwrtGuide" class="note warning" hidden>OpenWrt P5: START sprawdza panel bez wysyłania firmware. Po uruchomieniu zgodnego OpenWrt użyj LuCI → System → Backup / Flash Firmware lub SEND-OPENWRT.cmd (przypięty sysupgrade RC3: SSH/SCP do /tmp i sysupgrade -T, bez zapisu NAND). Fabryczny RESET/TFTP nie przyjmuje tego sysupgrade jako recovery.bin.</p>
+<div id="autoFiles" hidden>
+<label for="elfFirmware">Drugi plik: RAM-only ELF RC3 (opcjonalny, domyślnie z paczki)</label>
+<input id="elfFirmware" name="elfFirmware" type="file" accept=".elf">
+<p class="note warning">AUTO: pierwszy plik musi być oryginalnym R21 BIN/ZIP. Pierwsze zgodne RRQ uruchomi tylko jeden transfer. RESET → stock (może przywrócić ustawienia); żądanie dokładnej nazwy ELF → RAM. Nie uruchamia automatycznie ELF.</p>
+</div><p id="elf" class="note warning" hidden>Wybierz zweryfikowany ELF RC3 lub zostaw pole puste, aby użyć pliku z paczki. Nasłuch nie zakończy się na żądaniu recovery.bin. ELF zostanie wysłany tylko po żądaniu jego oryginalnej nazwy.</p>
+<p id="manualWarning" class="note warning" hidden>Wybierz wyłącznie obraz recovery przeznaczony dla tego P5. Program nie zmienia bajtów ani podpisu. Nie gwarantuje akceptacji przez bootloader. Nie używaj sysupgrade z LuCI, ELF ani obrazu factory UBI. Niewłaściwy obraz może uszkodzić urządzenie.</p>
+<input id="inspectedSHA" name="inspectedSHA" type="hidden">
+<div class="checks"><label><input type="checkbox" name="isolated" value="yes" required>To mój P5, połączony bezpośrednio z wybraną kartą, odłączony od innych sieci.</label>
+<label id="panelAfterRow" hidden><input type="checkbox" name="panelAfter" id="panelAfter" value="yes" checked>Po monitorowaniu sprawdź panel Cudy / LuCI / recovery (tylko odczyt).</label>
+<label id="confirm" hidden><input type="checkbox" name="consent" id="consent" value="yes"><span id="confirmText"></span></label></div>
+<div class="row"><button id="start" type="submit" class="primary" disabled>Wybierz tryb</button><button type="button" id="stop" disabled>Zatrzymaj</button></div>
+<p id="armHint" class="note" role="status"></p><p id="problem" role="alert" class="note warning"></p></form></section>
+<section class="panel"><h2>Status sesji</h2><div class="status" id="status" role="status">Gotowy</div>
+<div id="resetGuide" hidden class="status" style="margin-top:12px">
+ <div id="guideTitle">TFTP gotowe — czekam na RESET</div>
+ <p id="guideText" class="note"></p>
+ <p id="waitTime" class="note"></p>
+ <div id="resetTimerPanel" hidden><div class="row"><button id="resetTimer" type="button">Włączyłem P5 z RESET — licz 10 s</button></div><p id="resetClock" class="note"></p></div>
+</div><progress id="progress" max="100" value="0"></progress><small id="bytes">0 B</small>
+<label for="logs">Dziennik zdarzeń</label><pre id="logs" aria-live="polite"></pre><div class="row"><button id="copyLog" type="button" disabled>Kopiuj log</button></div><p id="copyStatus" class="note"></p>
+<p class="note">Po końcowym ACK: 120 s pasywnego monitorowania. Program nie wysyła ponownie pliku. ACK nie potwierdza podpisu, flashowania ani bootowania. Log jest zapisywany obok programu.</p>
+</section></div></main>
+<script>
+const $=id=>document.getElementById(id);
+let busy=false,pending=false,holdStarted=0,inspectionMode="",manualCandidate=false,profile="";
+// BEGIN ARM POLICY
+function canArm(mode,hasFile,recognizedMode,manualCandidate=false){
+ if(mode==="1"||mode==="7")return true;
+ if(mode==="2"||mode==="8")return hasFile&&recognizedMode==="2";
+ if(mode==="3")return !hasFile||recognizedMode==="3";
+ if(mode==="6")return hasFile&&manualCandidate;
+ if(mode==="9")return hasFile&&recognizedMode==="9";
+ return false;
+}
+// END ARM POLICY
+function shaAllowed(mode){
+ if(mode==="1"||mode==="7")return true;
+ const actual=$("actualSHA").value.trim().toLowerCase(),text=$("expectedSHA").value.trim();
+ const expected=text.split(/\s+/)[0].toLowerCase();
+ if(!expected)return !(mode==="6"&&profile==="r21-candidate");
+ return /^[a-f0-9]{64}$/.test(expected)&&expected===actual;
+}
+function refreshControls(){
+ const mode=$("mode").value,hasFile=$("firmware").files.length>0,locked=busy||pending;
+ $("start").disabled=locked||!canArm(mode,hasFile,inspectionMode,manualCandidate)||!shaAllowed(mode);
+ $("stop").disabled=!busy;
+ $("inspect").disabled=locked||!hasFile;
+ $("exportStock").disabled=locked||!hasFile||inspectionMode!=="2";
+ $("expectedSHA").disabled=locked||!hasFile||mode==="1"||mode==="7";
+ $("copySHA").disabled=!$("actualSHA").value;
+ $("shaStatus").textContent=!$("actualSHA").value?"":!$("expectedSHA").value.trim()?(profile==="r21-candidate"?"Wymagany SHA-256 od dostawcy.":"Obliczono SHA-256; to nie potwierdza podpisu."):shaAllowed(mode)?"SHA-256 ZGODNY":"SHA-256 NIEZGODNY / nieprawidłowy — START zablokowany.";
+ $("elfFirmware").disabled=locked||mode!=="8";
+ $("clearImage").disabled=locked||!hasFile;
+ $("mode").disabled=locked;
+ $("firmware").disabled=locked||mode==="7";
+ $("iface").disabled=locked;$("peer").disabled=locked||mode==="7"||mode==="9";
+ $("panelAfter").disabled=locked||!(mode==="2"||mode==="3"||mode==="6"||mode==="8");
+ $("armHint").textContent=mode==="9"?"START: test panelu WWW dla wybranego obrazu OpenWrt P5. Do rzeczywistego transferu przy działającym OpenWrt użyj LuCI albo SEND-OPENWRT.cmd.":mode==="7"?"Test tylko odczytowy: 192.168.10.1, 192.168.1.1, 192.168.1.119. Nie uruchamia serwera TFTP.":mode==="8"?"AUTO: tylko zweryfikowany stock i ELF, dokładne nazwy RRQ. Wybierz oba lub użyj ELF z paczki.":mode==="1"?"TEST LAN: po RRQ zakończy pracę. Nie wyśle żadnego pliku.":mode==="2"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"TRANSFER: recovery.bin (oryginalny R21 2.4.27). Po GOTOWE uruchom P5 z RESET.":"TRANSFER zablokowany: wybierz i rozpoznaj zgodny fabryczny BIN/ZIP.") :mode==="3"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"TRANSFER: tylko oryginalna nazwa zweryfikowanego ELF.":"TRANSFER zablokowany: wybrany plik nie jest zweryfikowanym ELF." ):mode==="6"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"Gotowy do ręcznego TFTP jako recovery.bin — podpis niepotwierdzony. Klient P5: domyślnie 192.168.1.119.":"Wybierz BIN przeznaczony do recovery P5; plik musi przejść kontrolę formatu.") :hasFile?(manualCandidate?"Możesz ręcznie wybrać Własny recovery.bin, jeśli to właściwy obraz dla tego P5.":"Nie wybrano obsługiwanego trybu transferu. Test nie uruchomi się automatycznie.") :"Wybierz obraz; program rozpozna go automatycznie. Możesz również ręcznie wybrać Test LAN.";
+}
+function adjust(){
+ let mode=$("mode").value;
+ if(mode==="6"&&inspectionMode==="9"){$("mode").value="9";mode="9";$("problem").textContent="To sysupgrade/obraz OpenWrt P5, nie fabryczne recovery. Automatycznie wybrano prawidłową ścieżkę OpenWrt."}
+ $("openwrtGuide").hidden=mode!=="9";
+ $("image").hidden=mode==="7";$("panelAfterRow").hidden=!(mode==="2"||mode==="3"||mode==="6"||mode==="8");
+ $("autoFiles").hidden=mode!=="8";$("elf").hidden=mode!=="3";$("manualWarning").hidden=mode!=="6";$("confirm").hidden=mode!=="2"&&mode!=="3"&&mode!=="6"&&mode!=="8";
+ $("firmware").required=mode==="2"||mode==="6"||mode==="8"||mode==="9";$("consent").required=mode==="2"||mode==="3"||mode==="6"||mode==="8";
+ $("start").textContent=mode==="9"?"START — SPRAWDŹ PANEL OPENWRT":mode==="7"?"SPRAWDŹ PANEL WWW":mode==="1"?"TEST LAN — 0 B":mode==="2"?"TRANSFER recovery.bin":mode==="3"?"UZBRÓJ / CZEKAJ NA ELF":mode==="6"?"UZBRÓJ / CZEKAJ NA recovery.bin":mode==="8"?"UZBRÓJ AUTO / CZEKAJ NA RRQ":"Wybierz tryb";
+ $("confirmText").textContent=mode==="8"?"Potwierdzam oba tryby: RRQ recovery.bin może przywrócić Cudy i usunąć ustawienia; ELF pozostaje RAM-only.":mode==="2"?"Przywrócenie stock może usunąć ustawienia P5.":mode==="6"?"Potwierdzam, że to obraz recovery przeznaczony dla mojego P5; znam ryzyko zapisu i brak potwierdzonego podpisu.":"Rozumiem, że ELF wymaga żądania oryginalnej nazwy i nie zostanie wysłany jako recovery.bin.";
+ $("consent").checked=false;
+ refreshControls();
+}
+$("mode").addEventListener("change",adjust);adjust();
+$("firmware").addEventListener("change",()=>{
+ inspectionMode="";manualCandidate=false;profile="";$("actualSHA").value="";$("expectedSHA").value="";$("shaPanel").hidden=true;$("inspectedSHA").value="";$("imageResult").textContent="";
+ if($("firmware").files.length)inspectSelected();else{$("mode").value="";adjust()}
+});
+$("clearImage").addEventListener("click",()=>{
+ $("firmware").value="";inspectionMode="";manualCandidate=false;profile="";$("actualSHA").value="";$("expectedSHA").value="";$("shaPanel").hidden=true;$("inspectedSHA").value="";$("imageResult").textContent="";$("mode").value="";adjust();
+});
+async function request(path,options){
+ const r=await fetch(path,options);const v=await r.json();if(!r.ok)throw Error(v.error||r.status);return v;
+}
+$("resetTimer").addEventListener("click",()=>{holdStarted=Date.now();$("resetClock").textContent="10 s — czas orientacyjny";});
+function renderPhase(s){
+ const waiting=s.Running&&s.Phase==="waiting-reset";
+ const transferring=s.Running&&s.Phase==="transferring";
+ const passed=!s.Running&&s.Phase==="test-pass";
+ const ack=s.Phase==="ack"||s.Phase==="post-ack";
+ const panel=s.Phase==="checking-panel"||s.Phase==="panel-done";
+ $("resetGuide").hidden=!waiting&&!transferring&&!passed&&!ack&&!panel;
+ $("resetTimerPanel").hidden=!waiting;
+ $("stop").textContent=s.Phase==="post-ack"?"Zakończ obserwację":s.Phase==="checking-panel"?"Anuluj test panelu":"Zatrzymaj";
+ $("resetTimer").textContent=s.Mode==="3"?"Uruchomiłem P5 — licz 10 s":"Włączyłem P5 z RESET — licz 10 s";
+ if(!waiting)holdStarted=0;
+ if(waiting){
+  $("guideTitle").textContent=s.Mode==="8"?"AUTO RRQ — czekam na właściwą nazwę":s.Mode==="3"?"TFTP gotowe — czekam na nazwę ELF":"TFTP gotowe — czekam na RESET / RRQ";
+  $("guideText").textContent=s.Mode==="8"?"RESET może zażądać stock recovery.bin. ELF wyłącznie po osobnym żądaniu jego oryginalnej nazwy. Nie zwalniaj RESET tylko na podstawie licznika.":s.Mode==="3"?"Czekam na właściwe żądanie ELF. Jeśli P5 prosi o recovery.bin, nic nie wysyłam, ale nadal nasłuchuję. Sam fabryczny RESET nie uruchamia ELF.":s.Mode==="1"?"Wyłącz P5. Wciśnij RESET i włącz zasilanie. Trzymaj do wykrycia RRQ. To test: program nie wyśle firmware.":"Wyłącz P5. Wciśnij RESET i włącz zasilanie. Trzymaj do rozpoczęcia transferu lub właściwej sygnalizacji routera. Wybrany BIN zostanie wysłany automatycznie po zgodnym RRQ.";
+  const seconds=Math.max(0,Math.ceil((s.DeadlineMS-Date.now())/1000));
+  $("waitTime").textContent="Pozostały czas nasłuchu: "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+  if(holdStarted){
+   const left=10-Math.floor((Date.now()-holdStarted)/1000);
+   $("resetClock").textContent=left>0?left+" s — czas orientacyjny":"Minęło 10 s. Obserwuj RRQ/transfer i kontrolki; nie zwalniaj RESET tylko z powodu upływu czasu.";
+  }else $("resetClock").textContent="Licznik pomocniczy, nie steruje routerem.";
+ }else if(transferring){
+  $("guideTitle").textContent="RRQ zaakceptowane — "+(s.Selected||"transfer");
+  $("guideText").textContent=s.Selected!=="p5-ramtest-NOT-FOR-FLASH.elf"?"Możesz zwolnić RESET. Nie odłączaj zasilania w trakcie transferu i dalszego procesu routera.":"Wysyłanie RAM-only ELF. Sam transfer nie uruchamia bootelf.";
+  $("waitTime").textContent="";
+ }else if(passed){
+  $("guideTitle").textContent="Test LAN zakończony — 0 B wysłanych";
+  $("guideText").textContent="Jeżeli chcesz przywrócić fabryczny firmware, wybierz zweryfikowany obraz stock w trybie recovery.bin, uzbrój transfer i ponownie uruchom P5 z RESET. Test nie jest flashowaniem.";
+  $("waitTime").textContent="";
+ }else if(panel){
+  $("guideTitle").textContent=s.Phase==="checking-panel"?"Sprawdzam dostępność panelu":"Test panelu zakończony";
+  $("guideText").textContent="Test HTTP/portu 443 tylko na izolowanym LAN. Wynik w dzienniku; odpowiedź HTTP nie potwierdza wersji systemu ani flashowania.";
+  $("waitTime").textContent=s.Phase==="checking-panel"?"Sprawdzam 192.168.10.1, 192.168.1.1, 192.168.1.119.":"";
+ }else if(ack){
+  $("guideTitle").textContent="TRANSFER 100% — ACK otrzymany";
+  $("guideText").textContent=s.Selected==="p5-ramtest-NOT-FOR-FLASH.elf"?"ELF odebrany; uruchomienie niepotwierdzone.":"Plik odebrany przez P5. Poczekaj na kontrolki i normalny panel routera. Nie odłączaj zasilania; podpis i instalacja pozostają niepotwierdzone.";
+  const left=Math.max(0,Math.ceil((s.DeadlineMS-Date.now())/1000));
+  $("waitTime").textContent=s.Phase==="post-ack"?"Monitoruję ponowne RRQ bez wysyłania pliku. Pozostało "+left+" s.":"Obserwacja zakończona. Sprawdź kontrolki i panel; nie wyłączaj P5 w trakcie zapisu.";
+ }
+}
+async function status(){
+ try{
+  const s=await request("status");
+  busy=s.Running;
+  refreshControls();
+  $("status").textContent=s.Status||"Gotowy";renderPhase(s);
+  $("progress").value=s.Total>0?Math.min(100,100*s.Done/s.Total):0;
+  $("bytes").textContent=s.Done.toLocaleString("pl-PL")+" / "+s.Total.toLocaleString("pl-PL")+" B";
+  const logs=(s.Log||[]).join("\n");if($("logs").textContent!==logs){$("logs").textContent=logs;$("logs").scrollTop=$("logs").scrollHeight}$("copyLog").disabled=!logs;
+ }catch(e){$("problem").textContent="Brak połączenia z lokalnym programem."}
+}
+(async()=>{
+ try{
+  const ns=await request("interfaces");
+  for(const n of ns){const o=document.createElement("option");o.value=n.Index;o.textContent=n.Name+" · "+n.Addresses;$("iface").append(o);}
+  const best=ns.filter(n=>n.Addresses.includes("192.168.1.88/"));
+  if(best.length===1)$("iface").value=best[0].Index;
+ }catch(e){$("problem").textContent="Nie można odczytać kart sieciowych: "+e.message}
+ await status();setInterval(status,700)
+})();
+async function inspectSelected(){
+ if(busy||pending||!$("firmware").files.length)return;
+ const chosen=$("firmware").files[0],requested=$("mode").value;
+ inspectionMode="";manualCandidate=false;profile="";$("actualSHA").value="";$("shaPanel").hidden=true;$("inspectedSHA").value="";$("mode").value="";adjust();
+ pending=true;refreshControls();$("problem").textContent="";$("imageResult").textContent="Analiza lokalna...";
+ try{
+  const form=new FormData();form.append("firmware",chosen);
+  const v=await request("inspect",{method:"POST",body:form}),i=v.Info;
+  const p=i.Payload||i;
+  $("imageResult").textContent=i.Format+" · "+i.Size.toLocaleString("pl-PL")+" B · SHA-256 pliku: "+i.SHA256+
+   (i.Payload?" · ZIP → "+i.InnerName+" · "+p.Size.toLocaleString("pl-PL")+" B":"")+
+   " · CRC32 "+p.CRC32+" · "+p.Known+(p.Board?" · "+p.Board+" / "+(p.Target||"target nieznany"):"")+
+   (p.Devices&&p.Devices.length?" · "+p.Devices.join(", "):"")+(i.ArchiveNote?" · "+i.ArchiveNote:"")+" — "+v.Hint;
+  inspectionMode=["2","3","6","9"].includes(v.SuggestedMode)?v.SuggestedMode:"";
+  manualCandidate=v.ManualCandidate===true;profile=p.Route;
+  $("actualSHA").value=p.SHA256;$("inspectedSHA").value=p.SHA256;$("shaPanel").hidden=false;
+  $("mode").value=requested==="8"&&inspectionMode==="2"?"8":inspectionMode||(requested==="6"&&manualCandidate?"6":"");adjust();
+ }catch(e){$("imageResult").textContent="";$("problem").textContent=e.message;inspectionMode="";manualCandidate=false;$("inspectedSHA").value="";$("mode").value="";adjust()}
+ finally{pending=false;refreshControls()}
+}
+$("inspect").addEventListener("click",inspectSelected);
+$("expectedSHA").addEventListener("input",refreshControls);
+$("copySHA").addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText($("actualSHA").value);$("shaStatus").textContent="Skopiowano SHA-256."}
+ catch(e){$("actualSHA").focus();$("actualSHA").select();$("shaStatus").textContent="Skopiuj zaznaczoną sumę Ctrl+C."}
+});
+
+$("exportStock").addEventListener("click",async()=>{
+ if(busy||pending||inspectionMode!=="2"||!$("firmware").files.length)return;
+ pending=true;refreshControls();$("problem").textContent="";
+ try{
+  const form=new FormData();form.append("firmware",$("firmware").files[0]);
+  const r=await fetch("prepare-stock",{method:"POST",body:form});
+  if(!r.ok){const v=await r.json();throw Error(v.error||r.status)}
+  const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");
+  a.href=url;a.download="recovery.bin";document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+  $("imageResult").textContent="Eksport stock recovery.bin: oryginalny R21 bez zmian. Przywraca Cudy, nie instaluje OpenWrt.";
+ }catch(e){$("problem").textContent=e.message}
+ finally{pending=false;refreshControls()}
+});
+
+$("config").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const mode=$("mode").value;
+ if(busy||pending||!canArm(mode,$("firmware").files.length>0,inspectionMode,manualCandidate)||!shaAllowed(mode))return;
+ const form=new FormData($("config"));if(mode==="1"||mode==="7")form.delete("firmware");
+ holdStarted=0;pending=true;$("problem").textContent="";refreshControls();
+ try{await request("start",{method:"POST",body:form});await status()}catch(e){$("problem").textContent=e.message}finally{pending=false;refreshControls()}
+});
+$("copyLog").addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText($("logs").textContent);$("copyStatus").textContent="Skopiowano dziennik."}
+ catch(e){$("copyStatus").textContent="Zaznacz dziennik ręcznie i skopiuj Ctrl+C."}
+});
+$("stop").addEventListener("click",async()=>{try{await request("stop",{method:"POST"});await status()}catch(e){$("problem").textContent=e.message}});
+</script></body></html>
