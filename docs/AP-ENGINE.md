@@ -21,4 +21,10 @@ Use the existing LAN bridge and existing wireless network assignments. Do not as
 
 Reference: https://github.com/npapatheodorou/cudy-openwrt-tutorial
 
-The [Windows AP planner](../update/README.md) implements input validation and a guided, manual procedure for the stock P5. It reads local adapter settings. It does not apply or commit router changes. The on-router engine remains a specification. See the [P5-specific vendor reply to Steve](https://www.cudy.com/en-eu/blogs/faq/how-to-configure-cudy-wi-fi-router-as-an-access-point?page=10).
+The [Windows AP planner](../update/README.md) implements input validation and a guided, manual procedure for the stock P5. It reads local adapter settings and does not apply or commit router changes. See the [P5-specific vendor reply to Steve](https://www.cudy.com/en-eu/blogs/faq/how-to-configure-cudy-wi-fi-router-as-an-access-point?page=10).
+
+## LuCI AP assistant (running compatible OpenWrt)
+
+The experimental LuCI view displays configured LAN DHCP/RA/NDP settings, checks the standard board and a syntactically valid static IPv4 management address, and stages only the five LAN DHCP configuration options after confirmation. It refuses to stage when UCI has pending changes and does nothing if the options already match. Use the standard timed Save & Apply, keep a configuration backup and test upstream leases, gateway reachability, Wi-Fi and management access on the actual device. The view does not detect IP conflicts, verify live DHCP/RA traffic, change WAN mapping, or prove physical AP operation. It is not a first-install or recovery tool.
+
+Local regression: `node recovery/test-ap.cjs` (mocked LuCI dependencies; no router hardware).
