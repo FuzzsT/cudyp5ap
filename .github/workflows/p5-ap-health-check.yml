@@ -1,0 +1,40 @@
+name: P5 LuCI AP readiness overlay
+on:
+  push:
+    branches: [p5-ap-health-checks]
+    paths:
+      - '.github/workflows/p5-ap-health-check.yml'
+      - 'overlay/www/luci-static/resources/view/network/p5-ap.js'
+      - 'recovery/test-ap.cjs'
+      - 'docs/AP-ENGINE.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-and-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate AP view syntax and mocked UCI behaviour
+        run: |
+          set -euo pipefail
+          node --check overlay/www/luci-static/resources/view/network/p5-ap.js
+          node recovery/test-ap.cjs | tee test-results.txt
+      - name: Prepare source-only AP overlay
+        run: |
+          set -euo pipefail
+          mkdir -p bundle
+          cp --parents overlay/www/luci-static/resources/view/network/p5-ap.js docs/AP-ENGINE.md recovery/test-ap.cjs bundle/
+          cp test-results.txt bundle/
+          printf '%s\n' 'AP view replacement for an existing compatible OpenWrt build with P5 LuCI integration.' 'Source overlay only, no firmware, no recovery or bootloader, no hardware validation.' > bundle/README.txt
+          printf 'Source commit: %s\n' "$GITHUB_SHA" > bundle/PROVENANCE.txt
+          (cd bundle && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cudy-P5-LuCI-AP-readiness-overlay
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 30
