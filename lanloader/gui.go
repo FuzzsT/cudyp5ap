@@ -30,6 +30,7 @@ type guiStatus struct {
  Status string
  Phase string
  DeadlineMS int64
+ AckMS int64
  Mode string
  Done,Total int
  Log []string
@@ -111,12 +112,13 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
   a.setPhase("waiting-reset")
   report("GOTOWE "+addrPC+":69; "+target+". Czekam na właściwe RRQ.",0)
   if mode=="3"{
-   a.note("Uruchom bootloader proszący o oryginalną nazwę ELF; fabryczny RESET nie uruchamia ELF.",logger)
+   a.note("CZEKAM na oryginalną nazwę ELF. RRQ recovery.bin jest ignorowane; sesja pozostaje w nasłuchu.",logger)
   }else{
    a.note("Wyłącz zasilanie, przytrzymaj RESET i włącz P5. Trzymaj RESET do RRQ (test) lub rozpoczęcia transferu (stock). 10 s to wskazówka.",logger)
   }
   if mode=="1"{a.note("Test: nie wysyłam firmware.",logger)}else{a.note("Uzbrojono TFTP dla "+name+"; transfer dopiero po zgodnym RRQ.",logger)}
-  if mode=="1"{e=observeRequests(ctx,listener,peer,report)}else{e=serveWithPolicy(ctx,listener,peer,name,data,report,mode=="3")}
+  if mode=="6"{a.note("WŁASNY recovery BIN — podpis i zgodność z NAND NIE POTWIERDZONE; wysyłam oryginalne bajty bez modyfikacji.",logger)}
+  if mode=="1"{e=observeRequests(ctx,listener,peer,report)}else{e=serveWithPolicy(ctx,listener,peer,name,data,report,false)}
   if e==errStockRecoveryRequested{
    a.setPhase("blocked")
    report("ZABLOKOWANE: P5 żąda recovery.bin. Fabryczny tryb nie zażądał ELF. Nic nie wysłano.",-1)
@@ -130,7 +132,10 @@ func (a *guiApp) begin(index int,mode,name string,peer net.IP,data []byte)error{
    }else{report("Sesja zakończona/anulowana. Sprawdź log.",-1)}
    return
   }
-  if mode!="1"{a.setPhase("ack");report("ACK końcowy: transfer zakończony. Instalacja lub BOOT ELF niepotwierdzone; nie odłączaj zasilania P5.",len(data))}else{a.setPhase("test-pass")}
+  if mode!="1"{
+   a.mu.Lock();a.state.Phase="ack";a.state.AckMS=time.Now().UnixMilli();a.mu.Unlock()
+   report("ACK końcowy: transfer zakończony. Instalacja lub BOOT ELF niepotwierdzone; nie odłączaj zasilania P5.",len(data))
+  }else{a.setPhase("test-pass")}
  }()
  return nil
 }
@@ -151,6 +156,7 @@ func saveGUIUpload(r *http.Request)(path,ext string,e error){
 type guiInspection struct {
  Info imageInfo
  SuggestedMode string
+ ManualCandidate bool
  Hint string
 }
 
@@ -176,6 +182,12 @@ func inspectGUIUpload(path,ext string)(guiInspection,error){
   out.Hint="To obraz OpenWrt dla odpowiedniego layoutu. Sysupgrade/recovery-LuCI-ONLY.bin wymaga działającego zgodnego OpenWrt; initramfs lub factory UBI wymaga odpowiedniej istniejącej ścieżki recovery. Nie podawaj go do fabrycznego RESET/TFTP jako recovery.bin."
  }else{
   out.Hint="Brak zweryfikowanego trybu transferu dla tego pliku. Nie uruchomiono testu ani transferu. Sama nazwa recovery.bin, CRC i typ nagłówka nie potwierdzają podpisu."
+ }
+ if ext==".bin"{
+  if _,_,e:=readManualRecovery(path);e==nil{
+   out.ManualCandidate=true
+   out.Hint="BIN może zostać ręcznie wskazany jako własne recovery.bin. Nie ustalono zgodności z P5 ani podpisu. Tylko dla obrazu przeznaczonego do recovery tego urządzenia."
+  }else{out.Hint+=" Własne recovery: "+e.Error()}
  }
  return out,nil
 }
@@ -218,7 +230,7 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
   if e:=r.ParseMultipartForm(1<<20);e!=nil{guiError(w,400,e);return}
   if r.MultipartForm!=nil{defer r.MultipartForm.RemoveAll()}
   mode:=r.FormValue("mode")
-  if mode!="1"&&mode!="2"&&mode!="3"{guiError(w,400,fmt.Errorf("Wybierz tryb"));return}
+  if mode!="1"&&mode!="2"&&mode!="3"&&mode!="6"{guiError(w,400,fmt.Errorf("Wybierz tryb"));return}
   if r.FormValue("isolated")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź własny P5 i odizolowany LAN"));return}
   idx,e:=strconv.Atoi(r.FormValue("interface"));if e!=nil||idx<=0{guiError(w,400,fmt.Errorf("Wybierz kartę Ethernet"));return}
   var peer net.IP
@@ -242,6 +254,15 @@ func (a *guiApp) handler(prefix,origin string)http.Handler{
    defer os.Remove(path)
    if ext!=".bin"&&ext!=".zip"{guiError(w,400,fmt.Errorf("Wymagany oryginalny BIN lub ZIP"));return}
    data,name,e=readPayload(path,"2")
+  }
+  if mode=="6"{
+   if r.FormValue("consent")!="yes"{guiError(w,400,fmt.Errorf("Potwierdź zgodność własnego obrazu z urządzeniem i ryzyko zapisu"));return}
+   path,ext,err:=saveGUIUpload(r);if err!=nil{guiError(w,400,err);return}
+   defer os.Remove(path)
+   if ext!=".bin"{guiError(w,400,fmt.Errorf("Wybierz BIN przeznaczony do recovery P5"));return}
+   data,name,e=readManualRecovery(path)
+   if e==nil&&digest(data)!=r.FormValue("inspectedSHA"){e=fmt.Errorf("Plik nie odpowiada ostatniej analizie SHA-256. Rozpoznaj go ponownie.")}
+   if peer==nil{peer=net.ParseIP("192.168.1.119")}
   }
   if e!=nil{guiError(w,400,e);return}
   if e=a.begin(idx,mode,name,peer,data);e!=nil{guiError(w,409,e);return}
@@ -267,7 +288,7 @@ func runGUI()error{
  a:=&guiApp{parent:ctx,state:guiStatus{Status:"Gotowy. Wybierz właściwą kartę Ethernet.",Phase:"idle"}}
  srv:=&http.Server{Handler:a.handler(prefix,origin),ReadHeaderTimeout:5*time.Second,ReadTimeout:2*time.Minute,WriteTimeout:2*time.Minute,MaxHeaderBytes:32768}
  url:=origin+prefix
- fmt.Println("Cudy P5 LAN Loader 1.7 — panel lokalny:",url)
+ fmt.Println("Cudy P5 LAN Loader 1.8 — panel lokalny:",url)
  fmt.Println("Zamknij program przez Ctrl+C po zatrzymaniu TFTP.")
  if runtime.GOOS=="windows"{_ = exec.Command("rundll32","url.dll,FileProtocolHandler",url).Start()}else{_ = exec.Command("xdg-open",url).Start()}
  go func(){<-ctx.Done();a.stop();shutdown,c:=context.WithTimeout(context.Background(),3*time.Second);defer c();_ = srv.Shutdown(shutdown)}()

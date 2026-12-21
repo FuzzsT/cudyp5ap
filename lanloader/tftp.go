@@ -68,9 +68,13 @@ func serveWithPolicy(ctx context.Context, listener *net.UDPConn, expected net.IP
 	for{
 		n,peer,e:=listener.ReadFromUDP(buf);if e!=nil{if ctx.Err()!=nil{return ctx.Err()};return e}
 		request,ok:=parseRRQ(buf[:n])
-        if stopOnStock&&ok&&peerAllowed(expected,peer.IP)&&name==ramName&&request==stockName{
-            events(fmt.Sprintf("P5 %s zada recovery.bin; ELF NIE wyslano",peer.IP),-1)
-            return errStockRecoveryRequested
+        if ok&&peerAllowed(expected,peer.IP)&&name==ramName&&request==stockName{
+            if stopOnStock{return errStockRecoveryRequested}
+            if time.Since(lastReject)>time.Second{
+                events(fmt.Sprintf("P5 %s żąda recovery.bin; ELF NIE wysłano. Nadal czekam na %s.",peer.IP,ramName),-1)
+                lastReject=time.Now()
+            }
+            continue
         }
 		if !peerAllowed(expected,peer.IP)||!ok||request!=name{
 			if ok&&time.Since(lastReject)>time.Second{events(fmt.Sprintf("RRQ od %s: %q — odrzucono (oczekiwano %s / %s)",peer.IP,request,expected,name),-1);lastReject=time.Now()};continue

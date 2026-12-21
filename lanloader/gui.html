@@ -15,19 +15,22 @@ progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre
 .note{font-size:13px;color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere}.warning{color:var(--danger)}.bar{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;white-space:nowrap} [hidden]{display:none!important}
 @media(max-width:730px){.grid{grid-template-columns:1fr}main{padding:16px}header{align-items:flex-start}h1{font-size:22px}}
 </style></head>
-<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v1.7</small></div><div class="bar">192.168.1.88:69</div></header><p class="note">Panel fabryczny Cudy: <strong>192.168.10.1</strong> (normalny tryb pracy). TFTP: 192.168.1.88 → P5 192.168.1.119. Nie zamieniaj tych adresów. Analiza pliku bez transferu: SPRAWDZ-BIN.cmd.</p>
+<body><main><header><div><h1>Cudy P5 LAN Loader</h1><small>Panel lokalny · Windows · v1.8</small></div><div class="bar">192.168.1.88:69</div></header><p class="note">Panel fabryczny Cudy: <strong>192.168.10.1</strong> (normalny tryb pracy). TFTP: 192.168.1.88 → P5 192.168.1.119. Nie zamieniaj tych adresów. Analiza pliku bez transferu: SPRAWDZ-BIN.cmd.</p>
 <div class="grid"><section class="panel"><h2>Połączenie i plik</h2>
 <form id="config">
 <label for="mode">Tryb</label><select name="mode" id="mode" required>
 <option value="" selected disabled>Wybierz plik do transferu lub jawnie Test LAN</option>
 <option value="1">Test LAN — jeden RRQ / 90 s, bez transferu</option>
 <option value="2">TFTP recovery.bin — oryginalny R21 2.4.27</option>
-<option value="3">RAM-only ELF — wybierz plik lub użyj z paczki</option></select>
+<option value="3">RAM-only ELF — wybierz plik lub użyj z paczki</option>
+<option value="6">Własny recovery.bin — ręczny transfer BIN</option></select>
 <label for="iface">Karta Ethernet</label><select name="interface" id="iface" required><option value="">Wybierz kartę Ethernet</option></select>
 <label for="peer">Adres routera (puste = automatyczne RRQ)</label><input id="peer" name="peer" placeholder="np. 192.168.1.119" autocomplete="off">
 <p class="note">W ostatnim logu P5: 192.168.1.119. Automatyczny tryb działa wyłącznie na izolowanym LAN.</p>
 <div id="image"><label for="firmware">Wybierz BIN / ZIP / ELF / ITB / UBI</label><input name="firmware" id="firmware" type="file" accept=".bin,.zip,.elf,.itb,.ubi,.mbn"><div class="row"><button id="inspect" type="button" disabled>Rozpoznaj ponownie</button><button id="clearImage" type="button" disabled>Wyczyść plik</button></div><p id="imageResult" class="note" role="status"></p></div>
-<p id="elf" class="note warning" hidden>Wybierz zweryfikowany ELF RC3 lub zostaw pole puste, aby użyć pliku z paczki. Fabryczny RESET żąda recovery.bin, nie ELF. Nie jest to polecenie uruchomienia bootelf.</p>
+<p id="elf" class="note warning" hidden>Wybierz zweryfikowany ELF RC3 lub zostaw pole puste, aby użyć pliku z paczki. Nasłuch nie zakończy się na żądaniu recovery.bin. ELF zostanie wysłany tylko po żądaniu jego oryginalnej nazwy.</p>
+<p id="manualWarning" class="note warning" hidden>Wybierz wyłącznie obraz recovery przeznaczony dla tego P5. Program nie zmienia bajtów ani podpisu. Nie gwarantuje akceptacji przez bootloader. Nie używaj sysupgrade z LuCI, ELF ani obrazu factory UBI. Niewłaściwy obraz może uszkodzić urządzenie.</p>
+<input id="inspectedSHA" name="inspectedSHA" type="hidden">
 <div class="checks"><label><input type="checkbox" name="isolated" value="yes" required>To mój P5, połączony bezpośrednio z wybraną kartą, odłączony od innych sieci.</label>
 <label id="confirm" hidden><input type="checkbox" name="consent" id="consent" value="yes"><span id="confirmText"></span></label></div>
 <div class="row"><button id="start" type="submit" class="primary" disabled>Wybierz tryb</button><button type="button" id="stop" disabled>Zatrzymaj</button></div>
@@ -44,41 +47,42 @@ progress{width:100%;accent-color:var(--accent);height:12px;margin:16px 0 8px}pre
 </section></div></main>
 <script>
 const $=id=>document.getElementById(id);
-let busy=false,pending=false,holdStarted=0,inspectionMode="";
+let busy=false,pending=false,holdStarted=0,inspectionMode="",manualCandidate=false;
 // BEGIN ARM POLICY
-function canArm(mode,hasFile,recognizedMode){
+function canArm(mode,hasFile,recognizedMode,manualCandidate=false){
  if(mode==="1")return true;
  if(mode==="2")return hasFile&&recognizedMode==="2";
  if(mode==="3")return !hasFile||recognizedMode==="3";
+ if(mode==="6")return hasFile&&manualCandidate;
  return false;
 }
 // END ARM POLICY
 function refreshControls(){
  const mode=$("mode").value,hasFile=$("firmware").files.length>0,locked=busy||pending;
- $("start").disabled=locked||!canArm(mode,hasFile,inspectionMode);
+ $("start").disabled=locked||!canArm(mode,hasFile,inspectionMode,manualCandidate);
  $("stop").disabled=!busy;
  $("inspect").disabled=locked||!hasFile;
  $("clearImage").disabled=locked||!hasFile;
  $("mode").disabled=locked;
  $("firmware").disabled=locked;
- $("armHint").textContent=mode==="1"?"TEST LAN: po RRQ zakończy pracę. Nie wyśle żadnego pliku.":mode==="2"?(canArm(mode,hasFile,inspectionMode)?"TRANSFER: recovery.bin (oryginalny R21 2.4.27). Po GOTOWE uruchom P5 z RESET.":"TRANSFER zablokowany: wybierz i rozpoznaj zgodny fabryczny BIN/ZIP.") :mode==="3"?(canArm(mode,hasFile,inspectionMode)?"TRANSFER: tylko oryginalna nazwa zweryfikowanego ELF.":"TRANSFER zablokowany: wybrany plik nie jest zweryfikowanym ELF."):hasFile?"Nie wybrano obsługiwanego trybu transferu. Test nie uruchomi się automatycznie.":"Wybierz obraz; program rozpozna go automatycznie. Możesz również ręcznie wybrać Test LAN.";
+ $("armHint").textContent=mode==="1"?"TEST LAN: po RRQ zakończy pracę. Nie wyśle żadnego pliku.":mode==="2"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"TRANSFER: recovery.bin (oryginalny R21 2.4.27). Po GOTOWE uruchom P5 z RESET.":"TRANSFER zablokowany: wybierz i rozpoznaj zgodny fabryczny BIN/ZIP.") :mode==="3"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"TRANSFER: tylko oryginalna nazwa zweryfikowanego ELF.":"TRANSFER zablokowany: wybrany plik nie jest zweryfikowanym ELF." ):mode==="6"?(canArm(mode,hasFile,inspectionMode,manualCandidate)?"Gotowy do ręcznego TFTP jako recovery.bin — podpis niepotwierdzony. Klient P5: domyślnie 192.168.1.119.":"Wybierz BIN przeznaczony do recovery P5; plik musi przejść kontrolę formatu.") :hasFile?(manualCandidate?"Możesz ręcznie wybrać Własny recovery.bin, jeśli to właściwy obraz dla tego P5.":"Nie wybrano obsługiwanego trybu transferu. Test nie uruchomi się automatycznie.") :"Wybierz obraz; program rozpozna go automatycznie. Możesz również ręcznie wybrać Test LAN.";
 }
 function adjust(){
  const mode=$("mode").value;
- $("elf").hidden=mode!=="3";$("confirm").hidden=mode!=="2"&&mode!=="3";
- $("firmware").required=mode==="2";$("consent").required=mode==="2"||mode==="3";
- $("start").textContent=mode==="1"?"TEST LAN — 0 B":mode==="2"?"TRANSFER recovery.bin":mode==="3"?"TRANSFER ELF":"Wybierz tryb";
- $("confirmText").textContent=mode==="2"?"Przywrócenie stock może usunąć ustawienia P5.":"Bootloader został skonfigurowany do żądania oryginalnej nazwy ELF.";
+ $("elf").hidden=mode!=="3";$("manualWarning").hidden=mode!=="6";$("confirm").hidden=mode!=="2"&&mode!=="3"&&mode!=="6";
+ $("firmware").required=mode==="2"||mode==="6";$("consent").required=mode==="2"||mode==="3"||mode==="6";
+ $("start").textContent=mode==="1"?"TEST LAN — 0 B":mode==="2"?"TRANSFER recovery.bin":mode==="3"?"UZBRÓJ / CZEKAJ NA ELF":mode==="6"?"UZBRÓJ / CZEKAJ NA recovery.bin":"Wybierz tryb";
+ $("confirmText").textContent=mode==="2"?"Przywrócenie stock może usunąć ustawienia P5.":mode==="6"?"Potwierdzam, że to obraz recovery przeznaczony dla mojego P5; znam ryzyko zapisu i brak potwierdzonego podpisu.":"Rozumiem, że ELF wymaga żądania oryginalnej nazwy i nie zostanie wysłany jako recovery.bin.";
  $("consent").checked=false;
  refreshControls();
 }
 $("mode").addEventListener("change",adjust);adjust();
 $("firmware").addEventListener("change",()=>{
- inspectionMode="";$("imageResult").textContent="";$("mode").value="";adjust();
- if($("firmware").files.length)inspectSelected();
+ inspectionMode="";manualCandidate=false;$("inspectedSHA").value="";$("imageResult").textContent="";
+ if($("firmware").files.length)inspectSelected();else{$("mode").value="";adjust()}
 });
 $("clearImage").addEventListener("click",()=>{
- $("firmware").value="";inspectionMode="";$("imageResult").textContent="";$("mode").value="";adjust();
+ $("firmware").value="";inspectionMode="";manualCandidate=false;$("inspectedSHA").value="";$("imageResult").textContent="";$("mode").value="";adjust();
 });
 async function request(path,options){
  const r=await fetch(path,options);const v=await r.json();if(!r.ok)throw Error(v.error||r.status);return v;
@@ -88,26 +92,33 @@ function renderPhase(s){
  const waiting=s.Running&&s.Phase==="waiting-reset";
  const transferring=s.Running&&s.Phase==="transferring";
  const passed=!s.Running&&s.Phase==="test-pass";
- $("resetGuide").hidden=!waiting&&!transferring&&!passed;
- $("resetTimerPanel").hidden=!waiting||s.Mode==="3";
+ const ack=s.Phase==="ack";
+ $("resetGuide").hidden=!waiting&&!transferring&&!passed&&!ack;
+ $("resetTimerPanel").hidden=!waiting;
+ $("resetTimer").textContent=s.Mode==="3"?"Uruchomiłem P5 — licz 10 s":"Włączyłem P5 z RESET — licz 10 s";
  if(!waiting)holdStarted=0;
  if(waiting){
   $("guideTitle").textContent=s.Mode==="3"?"TFTP gotowe — czekam na nazwę ELF":"TFTP gotowe — czekam na RESET / RRQ";
-  $("guideText").textContent=s.Mode==="3"?"Uruchom istniejący bootloader skonfigurowany do żądania ELF. Nie uruchomisz go samym fabrycznym RESET-em.":s.Mode==="1"?"Wyłącz P5. Wciśnij RESET i włącz zasilanie. Trzymaj do wykrycia RRQ. To test: program nie wyśle firmware.":"Wyłącz P5. Wciśnij RESET i włącz zasilanie. Trzymaj do rozpoczęcia transferu lub właściwej sygnalizacji routera. Zweryfikowany stock zostanie wysłany automatycznie po zgodnym RRQ.";
+  $("guideText").textContent=s.Mode==="3"?"Czekam na właściwe żądanie ELF. Jeśli P5 prosi o recovery.bin, nic nie wysyłam, ale nadal nasłuchuję. Sam fabryczny RESET nie uruchamia ELF.":s.Mode==="1"?"Wyłącz P5. Wciśnij RESET i włącz zasilanie. Trzymaj do wykrycia RRQ. To test: program nie wyśle firmware.":"Wyłącz P5. Wciśnij RESET i włącz zasilanie. Trzymaj do rozpoczęcia transferu lub właściwej sygnalizacji routera. Wybrany BIN zostanie wysłany automatycznie po zgodnym RRQ.";
   const seconds=Math.max(0,Math.ceil((s.DeadlineMS-Date.now())/1000));
   $("waitTime").textContent="Pozostały czas nasłuchu: "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
-  if(holdStarted&&s.Mode!=="3"){
+  if(holdStarted){
    const left=10-Math.floor((Date.now()-holdStarted)/1000);
    $("resetClock").textContent=left>0?left+" s — czas orientacyjny":"Minęło 10 s. Obserwuj RRQ/transfer i kontrolki; nie zwalniaj RESET tylko z powodu upływu czasu.";
   }else $("resetClock").textContent="Licznik pomocniczy, nie steruje routerem.";
  }else if(transferring){
   $("guideTitle").textContent="RRQ zaakceptowane — transfer";
-  $("guideText").textContent=s.Mode==="2"?"Możesz zwolnić RESET. Nie odłączaj zasilania w trakcie transferu i dalszego procesu routera.":"Wysyłanie RAM-only ELF. Sam transfer nie uruchamia bootelf.";
+  $("guideText").textContent=s.Mode!=="3"?"Możesz zwolnić RESET. Nie odłączaj zasilania w trakcie transferu i dalszego procesu routera.":"Wysyłanie RAM-only ELF. Sam transfer nie uruchamia bootelf.";
   $("waitTime").textContent="";
  }else if(passed){
   $("guideTitle").textContent="Test LAN zakończony — 0 B wysłanych";
   $("guideText").textContent="Jeżeli chcesz przywrócić fabryczny firmware, wybierz zweryfikowany obraz stock w trybie recovery.bin, uzbrój transfer i ponownie uruchom P5 z RESET. Test nie jest flashowaniem.";
   $("waitTime").textContent="";
+ }else if(ack){
+  $("guideTitle").textContent="TRANSFER 100% — ACK otrzymany";
+  $("guideText").textContent=s.Mode==="3"?"ELF odebrany; uruchomienie niepotwierdzone.":"Plik odebrany przez P5. Poczekaj na kontrolki i normalny panel routera. Nie odłączaj zasilania; podpis i instalacja pozostają niepotwierdzone.";
+  const left=Math.max(0,Math.ceil((s.AckMS+120000-Date.now())/1000));
+  $("waitTime").textContent=s.Mode==="3"?"":left?"Orientacyjne oczekiwanie po transferze: "+left+" s.":"Minęły 2 minuty; sprawdź stan P5, nie wyłączaj go w trakcie zapisu.";
  }
 }
 async function status(){
@@ -132,23 +143,24 @@ async function status(){
 })();
 async function inspectSelected(){
  if(busy||pending||!$("firmware").files.length)return;
- const chosen=$("firmware").files[0];
- inspectionMode="";$("mode").value="";adjust();
+ const chosen=$("firmware").files[0],requested=$("mode").value;
+ inspectionMode="";manualCandidate=false;$("inspectedSHA").value="";$("mode").value="";adjust();
  pending=true;refreshControls();$("problem").textContent="";$("imageResult").textContent="Analiza lokalna...";
  try{
   const form=new FormData();form.append("firmware",chosen);
   const v=await request("inspect",{method:"POST",body:form}),i=v.Info;
   $("imageResult").textContent=i.Format+" · "+i.Size.toLocaleString("pl-PL")+" B · SHA-256: "+i.SHA256+" · "+i.Known+" — "+v.Hint;
   inspectionMode=v.SuggestedMode==="2"||v.SuggestedMode==="3"?v.SuggestedMode:"";
-  $("mode").value=inspectionMode;adjust();
- }catch(e){$("imageResult").textContent="";$("problem").textContent=e.message;inspectionMode="";$("mode").value="";adjust()}
+  manualCandidate=v.ManualCandidate===true;$("inspectedSHA").value=i.SHA256;
+  $("mode").value=inspectionMode||(requested==="6"&&manualCandidate?"6":"");adjust();
+ }catch(e){$("imageResult").textContent="";$("problem").textContent=e.message;inspectionMode="";manualCandidate=false;$("inspectedSHA").value="";$("mode").value="";adjust()}
  finally{pending=false;refreshControls()}
 }
 $("inspect").addEventListener("click",inspectSelected);
 $("config").addEventListener("submit",async e=>{
  e.preventDefault();
  const mode=$("mode").value;
- if(busy||pending||!canArm(mode,$("firmware").files.length>0,inspectionMode))return;
+ if(busy||pending||!canArm(mode,$("firmware").files.length>0,inspectionMode,manualCandidate))return;
  const form=new FormData($("config"));if(mode==="1")form.delete("firmware");
  holdStarted=0;pending=true;$("problem").textContent="";refreshControls();
  try{await request("start",{method:"POST",body:form});await status()}catch(e){$("problem").textContent=e.message}finally{pending=false;refreshControls()}

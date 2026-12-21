@@ -44,8 +44,8 @@ func identifyImageHeader(b []byte,size int64)(string,int64){
 func knownImage(sum string,size int64)string{
  switch{
  case sum==stockSHA&&size==stockSize:return "Oryginalny Cudy P5 R21 2.4.27; nie jest obrazem przejsciowym OpenWrt"
- case sum=="dbea7cb82f3b0d5b46d2997f276530348ed06ff60f2306ceed4ef74e6dd5a53a":return "Oryginalny Cudy P5 R21 2.4.25; nie obraz przejsciowy OpenWrt, transfer w tej aplikacji tylko 2.4.27"
- case sum=="eba6d255715b276f41cf17e9b3f893f0e254b843f6b320340b5cd1a1805038dd":return "Oryginalny Cudy P5 R21 2.4.23; nie obraz przejsciowy OpenWrt, transfer w tej aplikacji tylko 2.4.27"
+ case sum=="dbea7cb82f3b0d5b46d2997f276530348ed06ff60f2306ceed4ef74e6dd5a53a":return "Oryginalny Cudy P5 R21 2.4.25; nie obraz przejsciowy OpenWrt, tryb automatyczny tylko 2.4.27; inne wersje recznie"
+ case sum=="eba6d255715b276f41cf17e9b3f893f0e254b843f6b320340b5cd1a1805038dd":return "Oryginalny Cudy P5 R21 2.4.23; nie obraz przejsciowy OpenWrt, tryb automatyczny tylko 2.4.27; inne wersje recznie"
  case sum==ramSHA&&size==ramSize:return "Znany ELF Web Recovery RC3; RAM-only, nie flashowac"
  case sum=="1e61fc9ff0946c4fb7028d233b866604ecd2693ede47bd18a6233ea2b6e0d313"&&size==16269056:return "OpenWrt P5 RC3 initramfs ITB; nie jest fabrycznym recovery.bin"
  case sum=="ff732b349e52b16a5fa62a0b0424895b6799a659965a33d8f5bd6f615724091d"&&size==17301504:return "OpenWrt P5 RC3 factory UBI (stock dual-slot layout); nie stock recovery.bin"

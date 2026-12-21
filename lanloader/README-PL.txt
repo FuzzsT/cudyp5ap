@@ -1,4 +1,4 @@
-CUDY P5 LAN LOADER 1.7 - Windows portable x64/x86
+CUDY P5 LAN LOADER 1.8 - Windows portable x64/x86
 ================================================
 Wybor P5 wedlug rzeczywistego RRQ: domyslnie 192.168.1.119 (log wlasciciela).
 Komputer: tymczasowy adres 192.168.1.88/24. Jesli juz ustawiony, nie zmienia go.
@@ -16,7 +16,7 @@ Jesli brak uprawnien do dodania adresu, uruchom START.cmd jako administrator.
    identyczne bajty, udostepniajac plik pod nazwa recovery.bin. Nie jest OpenWrt.
 5. Opcja 3 udostepnia przypiety do RC3 plik RAM-ONLY ELF pod jego
    ORYGINALNA NAZWA. Zrodlem musi byc bootloader proszacy o ten plik.
-   Fabryczne RESET/TFTP prosi o recovery.bin; program natychmiast zatrzyma sesje ELF bez wysylania.
+   Fabryczne RESET/TFTP prosi o recovery.bin; program nie wysle ELF i bedzie dalej czekal na jego oryginalna nazwe.
    Takie zachowanie potwierdzil fizyczny P5 wlasciciela w logu 21.12.2026.
    Nie probuj flashowac ELF. Sam transfer NIE uruchamia ELF ani OpenWrt.
 6. Wybierz numer fizycznej karty Ethernet. Wlacz odpowiedni tryb P5.
@@ -39,7 +39,7 @@ Panel fabryczny Cudy w normalnym trybie: 192.168.10.1. TFTP recovery: komputer 1
 
 NOWE GUI: WYBOR PLIKU I AUTO ROZPOZNANIE
 Wybierz BIN, ZIP, ELF, ITB lub UBI i kliknij Rozpoznaj i dobierz tryb. Analiza odbywa sie w lokalnym procesie, nie uruchamia serwera TFTP.
-Dokladnie rozpoznany oryginalny R21 2.4.27: tryb 2, automatyczna nazwa TFTP recovery.bin. Wybrany zweryfikowany ELF RC3: tryb 3, wylacznie jego oryginalna nazwa TFTP (lub ELF dolaczony do paczki, gdy nie wybrano pliku). Inne obrazy nie sa automatycznie wysylane.
+Dokladnie rozpoznany oryginalny R21 2.4.27: tryb 2, automatyczna nazwa TFTP recovery.bin. Wybrany zweryfikowany ELF RC3: tryb 3, wylacznie jego oryginalna nazwa TFTP (lub ELF dolaczony do paczki, gdy nie wybrano pliku). Inne obrazy nie sa automatycznie wysylane; wlasny BIN wymaga recznego wyboru trybu 6.
 Plik recovery-LuCI-ONLY.bin i zgodny sysupgrade sluza do dzialajacego OpenWrt, nie fabrycznego panelu 192.168.10.1 i nie pierwszej instalacji RESET/TFTP. AUTO nie zastapi autoryzacji obrazu ani polecenia bootelf.
 
 UZBROJ TFTP I CZEKAJ NA RESET (v1.6)
@@ -50,3 +50,7 @@ UZBROJ TFTP I CZEKAJ NA RESET (v1.6)
 4. Gdy zacznie sie transfer stock, zwolnij RESET; nie odlaczaj zasilania do zakonczenia procesu w routerze. Koncowy ACK nie potwierdza instalacji ani podpisu.
 
 WAŻNE v1.7: brak automatycznego przełączania na Test LAN. Wybór pliku automatycznie uruchamia lokalną analizę. Rozpoznany stock wybiera transfer recovery.bin, rozpoznany ELF wybiera transfer ELF. Nieznany plik pozostawia brak trybu. Test LAN wybierz tylko ręcznie. Przed kliknięciem TRANSFER potwierdź tryb i kartę; w dzienniku szukaj WYBRANO TRANSFER oraz liczby bajtów. W trybie testu zawsze WYBRANO TEST LAN — 0 B.
+
+
+v1.8: RAM-only ma wyraźny przycisk UZBRÓJ / CZEKAJ NA ELF. RRQ recovery.bin nie przerywa już nasłuchu; program ignoruje to żądanie i nadal czeka na oryginalną nazwę ELF. Po upływie 8 minut lub kliknięciu Zatrzymaj sesja kończy się. Nie uruchamia ELF automatycznie.
+Własny recovery.bin (GUI / CLI 6): wyłącznie lokalny BIN przeznaczony do recovery tego konkretnego P5. Wskaż plik, zweryfikuj wynik analizy, wybierz ręcznie tryb i potwierdź zgodność oraz ryzyko. Domyślny peer 192.168.1.119. Program udostępnia niezmienione bajty pod nazwą recovery.bin, wyłącznie na zgodne RRQ. Blokuje rozpoznane ELF, FIT/ITB, UBI, tar/gzip, ZIP i znane obrazy OpenWrt nieprzeznaczone do fabrycznego recovery. Nierozpoznany kontener NIE jest dowodem poprawności ani podpisu. Nie używaj recovery-LuCI-ONLY.bin ani sysupgrade; nie ma potwierdzonej ścieżki pierwszej instalacji OpenWrt bez UART. Nie wysyłaj plików o nieznanym przeznaczeniu. Po końcowym ACK GUI pokazuje osobny status 100% transferu oraz orientacyjne 120 s oczekiwania dla BIN, nie potwierdzenie flashowania. Sprawdź kontrolki i nie przerywaj zasilania w trakcie zapisu.
