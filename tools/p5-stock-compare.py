@@ -76,7 +76,9 @@ def inspect(data):
     info["components"]={name:{"size_bytes":len(b),"sha256":digest(b)} for name,b in components.items()}
     boot=components.get("u-boot",b"").lower()
     info["bootloader_literal_presence"]={term:term.encode() in boot for term in [
-        "invalid signature","rsa","sha256","signature","crc32"]}
+        "invalid signature","rsa","sha256","signature","crc32",
+        "bootelf","tftpboot","recovery.bin","autostart","netconsole","ncip","ncinport","ncoutport",
+        "stdin=nc","stdout=nc","stdin=serial","stdout=serial"]}
     return info,tail
 
 def main():
