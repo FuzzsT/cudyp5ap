@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+ <script>
+ (function(){
+  window.addEventListener('error',function(event){
+   var target=event.target;
+   if(!target || (target.tagName!=='SCRIPT' && !(target.tagName==='LINK' && target.rel==='stylesheet')))return;
+   function notice(){
+    if(!document.body || document.getElementById('resource-error'))return;
+    var box=document.createElement('div');box.id='resource-error';box.setAttribute('role','alert');
+    box.style.cssText='position:relative;padding:16px;margin:12px;background:#fff;color:#111;font:16px sans-serif;border:2px solid #b00020;z-index:9999';
+    box.textContent='Page resources did not load. Reload this page. ';
+    var button=document.createElement('button');button.textContent='Reload';button.onclick=function(){location.reload();};
+    box.appendChild(button);document.body.prepend(box);
+   }
+   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',notice,{once:true});else notice();
+  },true);
+ })();
+ </script>
+
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title data-i18n="备份分区">Back up partitions</title>
+	<script src="i18n.js?v=r6"></script>
+	<script src="sha256.js?v=r4"></script>
+	<script src="recovery.js?v=r6"></script>
+	<script src="common.js?v=r4"></script>
+	<link rel="stylesheet" href="style.css?v=r6">
+</head>
+<body class="iframe-content tool-page">
+	<div class="card backup-card">
+		<h2 data-i18n="备份分区">备份分区</h2>
+		<p id="backup-error" role="alert" hidden></p>
+		<div class="backup-row">
+			<div class="backup-col">
+				<label for="part-select"><span data-i18n="分区名称">分区名称</span></label>
+				<select id="part-select" ></select>
+			</div>
+			<div class="backup-col">
+				<span class="label"><span data-i18n="分区信息">分区信息</span></span>
+				<div id="size-display" class="size-display"></div>
+			</div>
+		</div>
+		<p id="manifest-hint" data-i18n="Download the backup first, then save its manifest.">Download the backup first, then save its manifest.</p>
+		<div class="button-container backup-actions">
+			<button id="backup-btn" disabled data-i18n="Download selected partition">Download selected partition</button>
+			<button id="manifest-button" disabled data-i18n="Download manifest">Download manifest</button>
+			<button id="essential-backup" disabled data-i18n="Download essential backups">Download essential backups</button>
+		</div>
+		<div class="tips">
+			<ul>
+				<li id="backup-progress" style="display:none;list-style:none"></li>
+			</ul>
+		</div>
+	</div>
+	<script>
+var sel=document.getElementById('part-select');
+var sizeEl=document.getElementById('size-display');
+var dlBtn=document.getElementById('backup-btn');
+var essentialBtn=document.getElementById('essential-backup'), essentialPlan;
+var partsData=[], backupMeta=null, backupAbout=null;
+var lastManifest=null;
+var nandType='none';
+
+function updateSize(){
+	var idx=sel.selectedIndex;
+	var p=(idx>=0&&idx<partsData.length)?partsData[idx]:null;
+	if(!p){sizeEl.textContent='';return;}
+	if(p.full){var eccLabel=p.name.indexOf('nand')===0?(p.oob?' Data [ECC off] + '+formatSize(p.oob)+' OOB':' Data [ECC on]'):'';sizeEl.textContent='0x0-0x'+p.size.toString(16).toUpperCase()+' ('+formatSize(p.size)+eccLabel+')';return;}
+	var emmc=p.flash==='emmc';
+	var end=p.start+p.size;
+	var sz=p.size;
+	sizeEl.textContent='0x'+p.start.toString(16).toUpperCase()+'-0x'+end.toString(16).toUpperCase()+' ('+formatSize(sz)+')';
+}
+
+sel.onchange=function(){lastManifest=null;document.getElementById('manifest-button').disabled=true;document.getElementById('manifest-hint').textContent=uiText('Download the backup first, then save its manifest.');updateSize();};
+
+function loadPartitions(){
+	sel.disabled=true;
+	dlBtn.disabled=true;
+	sel.innerHTML='';
+	sizeEl.textContent='';
+	Promise.all(['/about','/partitions'].map(function(url){
+		return fetch(url,{cache:'no-store'}).then(function(response){if(!response.ok)throw Error();return response.json();});
+	})).then(function(metadata){
+		var data=metadata[1];
+		backupAbout=metadata[0];
+		if(!data || !Array.isArray(data.parts) || !data.parts.length || !backupAbout || !backupAbout.machid || !backupAbout.mac_addr)throw Error();
+		if(backupAbout.model)bkModel=backupAbout.model.replace(/\([^)]*\)/g,'').replace(/[\s\/\\]+/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'');
+		backupMeta=data;
+		var plan=P5Plan.inspect(backupAbout,backupMeta);
+		if(!plan.errors.length){
+			essentialPlan=plan.parts.filter(function(p){return p.start+p.size<=0x7c0000;});
+			essentialBtn.disabled=false;
+		}
+		partsData=data.parts.slice();
+		sel.innerHTML='';
+		for(var i=0;i<partsData.length;i++){
+			var opt=document.createElement('option');
+			opt.value=i;
+			opt.textContent=partsData[i].name;
+			sel.appendChild(opt);
+		}
+		sel.disabled=false;
+		dlBtn.disabled=false;
+		var rawOk=data.nand_raw_size&&data.ram_available&&data.nand_raw_size<=data.ram_available;
+		[{c:!!data.has_spi,n:'nor_full',l:'nor_full',s:data.spi_size||0,r:0},
+		 {c:!!data.has_nand,n:'nand_full',l:'nand_full',s:data.nand_size||0,r:0},
+		 {c:!!data.has_nand&&!!data.nand_raw_size,n:'nand_full',l:'nand_full_OOB'+(rawOk?'':' (chunked)'),s:data.nand_size||0,r:1,o:data.nand_raw_size-data.nand_size}
+		].forEach(function(f){
+			if(!f.c)return;
+			var opt=document.createElement('option');
+			opt.value=partsData.length;
+			opt.textContent=f.l;
+			sel.appendChild(opt);
+			partsData.push({name:f.n,start:0,size:f.s,full:1,raw:f.r,oob:f.o||0});
+		});
+		nandType=data.nand_type||'none';
+		updateSize();
+	}).catch(function(){
+		var error=document.getElementById('backup-error');error.hidden=false;
+		error.textContent=uiText('Could not read backup metadata. Reload the page to retry.');
+	});
+}
+
+sel.onchange=function(){lastManifest=null;document.getElementById('manifest-button').disabled=true;document.getElementById('manifest-hint').textContent=uiText('Download the backup first, then save its manifest.');updateSize();};
+
+var restoreTimer=0;
+var bkModel='';
+dlBtn.onclick=function(){
+	var idx=sel.selectedIndex;
+	if(idx<0||idx>=partsData.length)return;
+	var p=partsData[idx];
+	if(p.name==='nand_full'&&!p.raw){
+		if(!confirm(uiText("不备份OOB可能破坏数据的完整性，建议使用nand_full_OOB模式。是否继续？"))) return;
+	}
+	var name=p.name;
+	var raw=!!p.raw;
+	var totalSize=p.size+(p.oob||0);
+	lastManifest=null;
+	document.getElementById('manifest-button').disabled=true;
+	sel.disabled=true;
+	dlBtn.disabled=true;
+	essentialBtn.disabled=true;
+	setUiBusy(true);
+	clearTimeout(restoreTimer);
+	var progEl=document.getElementById('backup-progress');
+	var tips=document.querySelectorAll('.backup-tip');
+	tips.forEach(function(t){t.style.display='none';});
+	progEl.style.display='';
+	var spin='<svg class="icon icon-spin" viewBox="0 0 24 24"><use href="icons.svg?v=f#icon-refresh"/></svg>';
+	var startTime=Date.now(),readTime=0;
+	var tickTimer=setInterval(function(){progEl.innerHTML=uiText("读取耗时：")+((Date.now()-startTime)/1000).toFixed(0)+'s';},1000);
+	dlBtn.innerHTML=uiText("读取中")+spin;
+	var restoreTips=function(){tips.forEach(function(t){t.style.display='';});progEl.style.display='none';};
+	var xhr=new XMLHttpRequest();
+	xhr.open('GET','/backup?part='+encodeURIComponent(name)+(raw?'&raw=1':'')+'&size='+totalSize,true);
+	xhr.responseType='blob';
+	xhr.timeout=300000;
+	xhr.onprogress=function(e){
+		if(!e.loaded) return;
+		if(!readTime){
+			readTime=Date.now();
+			clearInterval(tickTimer);
+			dlBtn.innerHTML=uiText("接收中")+spin;
+		}
+		var info=formatSize(e.loaded)+(e.total?' / '+formatSize(e.total)+' ('+Math.round(e.loaded/e.total*100)+'%)':'');
+		progEl.innerHTML=uiText("读取耗时：")+((readTime-startTime)/1000).toFixed(1)+uiText("s<br>接收信息：")+info+uiText("，耗时 ")+((Date.now()-readTime)/1000).toFixed(0)+'s';
+	};
+	var resetBtn=function(){setUiBusy(false);dlBtn.textContent=uiText("Download selected partition");clearInterval(tickTimer);dlBtn.disabled=false;sel.disabled=false;essentialBtn.disabled=!essentialPlan;};
+	var onFail=function(msg){resetBtn();progEl.innerHTML=msg;restoreTimer=setTimeout(restoreTips,60000);};
+	xhr.onload=async function(){
+		clearInterval(tickTimer);
+		try {
+		if(xhr.status===200){
+			var now=Date.now();
+			readTime=readTime||now;
+			progEl.innerHTML=uiText("读取耗时：")+((readTime-startTime)/1000).toFixed(1)+uiText("s<br>接收信息：")+formatSize(xhr.response.size||0)+uiText("，耗时 ")+((now-readTime)/1000).toFixed(1)+uiText("s<br>接收完成，总耗时 ")+((now-startTime)/1000).toFixed(1)+'s.';
+			if(xhr.response.size!==totalSize){onFail(uiText('Backup length does not match the requested size.'));return;}
+			setUiBusy(true);
+			dlBtn.textContent=uiText('Calculating checksum…');
+			var digest;
+			try { digest=sha256(await xhr.response.arrayBuffer()); }
+			catch(e){setUiBusy(false);onFail(uiText('Could not calculate the backup checksum.'));return;}
+			var blob=new Blob([xhr.response]);
+			var url=URL.createObjectURL(blob);
+			var a=document.createElement('a');
+			a.href=url;
+			var d=new Date(),pad=function(n){return n<10?'0'+n:n;};
+			a.download=name+(raw?'_oob':'')+(bkModel?'_'+bkModel:'')+'_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+'.bin';
+			lastManifest=backupManifest(p,a.download,xhr.response.size,digest);
+			document.getElementById('manifest-button').disabled=false;
+			document.getElementById('manifest-hint').textContent=uiText('Manifest ready for:')+' '+name;
+			document.body.appendChild(a);
+			a.click();
+			document.body.removeChild(a);
+			URL.revokeObjectURL(url);
+			resetBtn();
+		} else {
+			resetBtn();
+			progEl.innerHTML=uiText("下载失败。");
+		}
+		restoreTimer=setTimeout(restoreTips,60000);
+		} catch(e) {
+			lastManifest=null;document.getElementById('manifest-button').disabled=true;
+			progEl.textContent=uiText('Backup processing failed. Reload the page and retry.')+' '+e.message;
+		} finally { resetBtn(); }
+	};
+	xhr.ontimeout=function(){onFail(uiText("下载超时。"));};
+	xhr.onerror=function(){onFail(uiText("下载出错。"));};
+	xhr.send();
+};
+
+document.getElementById('manifest-button').onclick=function(){
+ if(!lastManifest)return;
+ var a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(lastManifest,null,2)],{type:'application/json'}));
+ a.href=url;a.download=lastManifest.filename+'.json';a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);
+};
+function backupManifest(p,filename,length,digest){
+ return {schema:'p5-partition-backup-v1', board:'cudy,p5', machid:backupAbout&&backupAbout.machid, device_mac:backupAbout&&backupAbout.mac_addr, layout:typeof P5Plan!=='undefined'?P5Plan.inspect(backupAbout,backupMeta).layout:'unknown', partition:p.name, start:p.start, partition_size:p.size, bytes:length, sha256:digest, format:p.raw?'nand-raw-oob':p.full?'nand-full-data':'nand-ecc-data', filename:filename, restore_tested:false, bad_block_policy:'reader-defined; restore mapping not yet validated'};
+}
+
+// ZIP records with stored (uncompressed) data. Partition bytes remain unchanged.
+function essentialZip(files){
+ var encoder=new TextEncoder(), chunks=[], entries=[], offset=0, directorySize=0;
+ files.forEach(function(file){
+  var name=encoder.encode(file.name), body=file.bytes, crc=parseInt(P5Plan.crc32(body),16);
+  var local=new Uint8Array(30+name.length), entry=new Uint8Array(46+name.length);
+  var l=new DataView(local.buffer), e=new DataView(entry.buffer);
+  l.setUint32(0,0x04034b50,true); l.setUint16(4,20,true); l.setUint16(12,33,true);
+  l.setUint32(14,crc,true); l.setUint32(18,body.length,true); l.setUint32(22,body.length,true);
+  l.setUint16(26,name.length,true); local.set(name,30);
+  e.setUint32(0,0x02014b50,true); e.setUint16(4,20,true); e.setUint16(6,20,true); e.setUint16(14,33,true);
+  e.setUint32(16,crc,true); e.setUint32(20,body.length,true); e.setUint32(24,body.length,true);
+  e.setUint16(28,name.length,true); e.setUint32(42,offset,true); entry.set(name,46);
+  chunks.push(local,body); entries.push(entry);
+  offset+=local.length+body.length; directorySize+=entry.length;
+ });
+ var end=new Uint8Array(22), v=new DataView(end.buffer);
+ v.setUint32(0,0x06054b50,true); v.setUint16(8,files.length,true); v.setUint16(10,files.length,true);
+ v.setUint32(12,directorySize,true); v.setUint32(16,offset,true);
+ return new Blob(chunks.concat(entries,end),{type:'application/zip'});
+}
+
+essentialBtn.onclick=async function(){
+ if(!essentialPlan || essentialBtn.disabled)return;
+ var progress=document.getElementById('backup-progress'), files=[];
+ essentialBtn.disabled=dlBtn.disabled=sel.disabled=true;
+ setUiBusy(true);
+ clearTimeout(restoreTimer);
+ progress.style.display='';
+ try {
+  progress.textContent=uiText('Checking NAND…');
+  var health=await fetch('/p5_nand_health',{cache:'no-store'});
+  if(!health.ok)throw Error(uiText('NAND health is unavailable.'));
+  var bad=(await health.json()).bad_blocks;
+  if(bad.some(function(at){return at<0x7c0000;}))
+   throw Error(uiText('An essential partition contains a bad NAND block.'));
+  for(var p of essentialPlan){
+   progress.textContent=uiText('Reading partition:')+' '+p.name;
+   var response=await fetch('/backup?part='+encodeURIComponent(p.name)+'&size='+p.size,{cache:'no-store'});
+   if(!response.ok)throw Error(p.name);
+   var data=await response.arrayBuffer();
+   if(data.byteLength!==p.size)throw Error(p.name);
+   var name=p.name.replace(':','_')+'.bin';
+   var manifest=backupManifest(p,name,data.byteLength,sha256(data));
+   files.push({name:name,bytes:new Uint8Array(data)},
+     {name:name+'.json',bytes:new TextEncoder().encode(JSON.stringify(manifest,null,2))});
+  }
+  var a=document.createElement('a'), url=URL.createObjectURL(essentialZip(files));
+  a.href=url;
+  a.download='cudy-p5-essential-'+new Date().toISOString().slice(0,10)+'.zip';
+  a.click();
+  setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  progress.textContent=uiText('Essential backups saved.');
+ }catch(e){
+  progress.textContent=uiText('Could not complete essential backups.')+' '+e.message;
+ }finally{
+  essentialBtn.disabled=dlBtn.disabled=sel.disabled=false;
+  setUiBusy(false);
+ }
+};
+
+loadPartitions();
+	</script>
+</body>
+</html>
